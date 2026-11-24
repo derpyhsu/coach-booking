@@ -68,6 +68,14 @@ var templates = map[string]map[string]text{
 		"zh-TW": {"配對已解除", "{other} 已與您解除配對。"},
 		"en":    {"Connection ended", "{other} ended the connection with you."},
 	},
+	"account.deleted": {
+		"zh-TW": {"配對已解除", "{other} 已刪除帳號，與您的配對已解除。"},
+		"en":    {"Connection ended", "{other} deleted their account, so your connection has ended."},
+	},
+	"account.deleted.with_bookings": {
+		"zh-TW": {"配對已解除", "{other} 已刪除帳號，之後的 {count} 堂課已一併取消。"},
+		"en":    {"Connection ended", "{other} deleted their account. {count} upcoming classes were cancelled."},
+	},
 	"pairing.ended.with_bookings": {
 		"zh-TW": {"配對已解除", "{other} 已與您解除配對，之後的 {count} 堂課已一併取消。"},
 		"en":    {"Connection ended", "{other} ended the connection with you. {count} upcoming classes were cancelled."},

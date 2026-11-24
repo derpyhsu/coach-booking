@@ -16,6 +16,8 @@ type Ctx = {
   onboard: (displayName: string, role: API.Role) => Promise<void>;
   reloadMe: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes the account on the server, then forgets it on this phone. */
+  deleteAccount: () => Promise<void>;
 };
 
 const SessionContext = createContext<Ctx | null>(null);
@@ -67,6 +69,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await unregisterDevice();
         await API.signOut();
+        setState({ status: 'signedOut' });
+      },
+      deleteAccount: async () => {
+        // the server drops this phone's push token itself; forget it here too
+        await unregisterDevice();
+        await API.api('DELETE', '/v1/me', { confirm: 'delete' });
+        await API.clearTokens();
         setState({ status: 'signedOut' });
       },
     }),

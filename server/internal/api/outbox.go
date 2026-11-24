@@ -229,7 +229,14 @@ func (s *Server) buildPush(ctx context.Context, o outboxRow) (push.Message, []st
 		v.Reason, _ = o.payload["reason"].(string)
 		data["booking_id"] = bid
 	}
-	if by := payloadInt(o.payload, "by"); by > 0 {
+	if name, ok := o.payload["name"].(string); ok {
+		// account.deleted: the name was copied in before the account was blanked
+		v.Other = name
+		v.Count = int(payloadInt(o.payload, "cancelled_bookings"))
+		if key == "account.deleted" && v.Count > 0 {
+			key = "account.deleted.with_bookings"
+		}
+	} else if by := payloadInt(o.payload, "by"); by > 0 {
 		if err := s.DB.QueryRowContext(ctx, `SELECT display_name FROM users WHERE id = ?`, by).Scan(&v.Other); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				err = permanentErr{err}

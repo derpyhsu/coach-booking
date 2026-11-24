@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -205,15 +206,37 @@ func (s *Server) endPairing(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE pairings SET status = 'ended', ended_by = ?, ended_at = ? WHERE id = ?`, me, s.now(), id); err != nil {
+	n, err := s.closePairing(ctx, tx, id, providerID, clientID, me, "pairing_ended")
+	if err != nil {
 		internal(w, err)
 		return
+	}
+	other := providerID
+	if me == providerID {
+		other = clientID
+	}
+	if err := s.enqueue(ctx, tx, other, "pairing.ended", map[string]any{"by": me, "cancelled_bookings": n}); err != nil {
+		internal(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// closePairing ends one active pairing and cancels its upcoming bookings
+// (their slots reopen). action names the booking_events entry. Returns how
+// many bookings were cancelled, for the push to the other side.
+func (s *Server) closePairing(ctx context.Context, tx *sql.Tx, id, providerID, clientID, me int64, action string) (int, error) {
+	if _, err := tx.ExecContext(ctx, `UPDATE pairings SET status = 'ended', ended_by = ?, ended_at = ? WHERE id = ?`, me, s.now(), id); err != nil {
+		return 0, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, slot_id, status FROM bookings WHERE provider_id = ? AND client_id = ?
 		AND status IN ('pending_approval','booked','cancel_requested') AND start_at > ? FOR UPDATE`, providerID, clientID, s.now())
 	if err != nil {
-		internal(w, err)
-		return
+		return 0, err
 	}
 	type b struct {
 		id, slot int64
@@ -224,38 +247,25 @@ func (s *Server) endPairing(w http.ResponseWriter, r *http.Request) {
 		var x b
 		if err := rows.Scan(&x.id, &x.slot, &x.status); err != nil {
 			rows.Close()
-			internal(w, err)
-			return
+			return 0, err
 		}
 		list = append(list, x)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	for _, x := range list {
 		if _, err := tx.ExecContext(ctx, `UPDATE bookings SET status = 'cancelled', cancelled_by = ?, version = version + 1 WHERE id = ?`, me, x.id); err != nil {
-			internal(w, err)
-			return
+			return 0, err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE slots SET status = 'open' WHERE id = ? AND status IN ('held','booked')`, x.slot); err != nil {
-			internal(w, err)
-			return
+			return 0, err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO booking_events (booking_id, actor_user_id, action, from_status, to_status) VALUES (?, ?, 'pairing_ended', ?, 'cancelled')`,
-			x.id, me, x.status); err != nil {
-			internal(w, err)
-			return
+		if _, err := tx.ExecContext(ctx, `INSERT INTO booking_events (booking_id, actor_user_id, action, from_status, to_status) VALUES (?, ?, ?, ?, 'cancelled')`,
+			x.id, me, action, x.status); err != nil {
+			return 0, err
 		}
 	}
-	other := providerID
-	if me == providerID {
-		other = clientID
-	}
-	if err := s.enqueue(ctx, tx, other, "pairing.ended", map[string]any{"by": me, "cancelled_bookings": len(list)}); err != nil {
-		internal(w, err)
-		return
-	}
-	if err := tx.Commit(); err != nil {
-		internal(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	return len(list), nil
 }

@@ -16,7 +16,7 @@ import { useLoad } from '@/lib/use-load';
 // needs me, then the rest of today.
 export default function TodayScreen() {
   const me = useMe();
-  const { t, weekdays, locale, titleOf } = useI18n();
+  const { t, weekdays, locale, titleOf, nameOf } = useI18n();
   const { data, error, loading, reload } = useLoad(async () => {
     // also check set-up, so a new user gets a first step instead of a blank page
     const [today, setup] = await Promise.all([
@@ -80,7 +80,7 @@ export default function TodayScreen() {
   const next = today.next;
   const rest = today.today.filter((b) => b.id !== next?.id);
   const later = (today.upcoming ?? []).filter((b) => b.id !== next?.id);
-  const other = (b: Booking) => (me.role === 'provider' ? b.client_name : b.provider_name);
+  const other = (b: Booking) => nameOf(me.role === 'provider' ? b.client_name : b.provider_name);
 
   return (
     <Screen footer={bookNext}>

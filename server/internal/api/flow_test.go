@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -357,4 +358,95 @@ func TestRateLimits(t *testing.T) {
 		anon.do("POST", "/v1/auth/dev", map[string]string{"id_token": "dev:x:X"}, 200)
 	}
 	anon.do("POST", "/v1/auth/dev", map[string]string{"id_token": "dev:x:X"}, 429)
+}
+
+func TestDeleteAccount(t *testing.T) {
+	s, ts, _ := setup(t)
+	fp := &fakePush{}
+	s.Push = fp
+	coach := signup(t, ts.URL, "c1", "陳教練", "provider")
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	coach.do("PUT", "/v1/me/devices", map[string]string{"expo_token": "ExponentPushToken[coach]", "platform": "android"}, 204)
+	amy.do("PUT", "/v1/me/devices", map[string]string{"expo_token": "ExponentPushToken[amy]", "platform": "android"}, 204)
+	code := coach.do("GET", "/v1/me/invite", nil, 200)["code"].(string)
+	amy.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
+	coach.do("POST", "/v1/provider/templates", map[string]any{"weekday": 3, "start_time": "19:00", "end_time": "21:00"}, 201)
+	var slots []slotView
+	amy.doInto("GET", "/v1/providers/1/slots", nil, 200, &slots)
+	b := amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": slots[0].ID}, 201)
+	bid := int64(b["id"].(float64))
+	if err := s.DeliverOutbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	fp.sent = nil
+
+	// a refresh token from sign-in, to check it dies too
+	c2 := &client{t: t, base: ts.URL}
+	refresh := c2.do("POST", "/v1/auth/dev", map[string]string{"id_token": "dev:c1:陳教練"}, 200)["refresh_token"].(string)
+
+	coach.do("DELETE", "/v1/me", nil, 400) // needs the confirmation
+	coach.do("DELETE", "/v1/me", map[string]string{"confirm": "delete"}, 204)
+
+	// signed out everywhere, at once
+	coach.do("GET", "/v1/me", nil, 401)
+	c2.do("POST", "/v1/auth/refresh", map[string]string{"refresh_token": refresh}, 401)
+
+	// Amy: no connection, the class is cancelled, one push saying why
+	var pairs []pairing
+	amy.doInto("GET", "/v1/pairings", nil, 200, &pairs)
+	if len(pairs) != 0 {
+		t.Fatalf("pairings = %+v, want none", pairs)
+	}
+	got := amy.do("GET", fmt.Sprintf("/v1/bookings/%d", bid), nil, 200)
+	if got["status"] != "cancelled" || got["provider_name"] != "" {
+		t.Fatalf("booking after delete = %v", got)
+	}
+	if err := s.DeliverOutbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.sent) != 1 || fp.sent[0].To != "ExponentPushToken[amy]" || fp.sent[0].Body != "陳教練 已刪除帳號，之後的 1 堂課已一併取消。" {
+		t.Fatalf("pushes = %+v", fp.sent)
+	}
+
+	// what is left of the account holds nothing personal
+	var name string
+	var email sql.NullString
+	var n int
+	_ = s.DB.QueryRow(`SELECT display_name, email FROM users WHERE id = 1`).Scan(&name, &email)
+	if name != "" || email.Valid {
+		t.Fatalf("user row kept %q %v", name, email)
+	}
+	for q, want := range map[string]int{
+		`SELECT COUNT(*) FROM auth_identities WHERE user_id = 1`:                           0,
+		`SELECT COUNT(*) FROM device_tokens WHERE user_id = 1`:                             0,
+		`SELECT COUNT(*) FROM refresh_tokens WHERE user_id = 1 AND revoked_at IS NULL`:     0,
+		`SELECT COUNT(*) FROM invite_codes WHERE owner_user_id = 1 AND revoked_at IS NULL`: 0,
+		`SELECT COUNT(*) FROM slot_templates WHERE provider_id = 1 AND active`:             0,
+		`SELECT COUNT(*) FROM slots WHERE provider_id = 1 AND status = 'open'`:             0,
+	} {
+		if err := s.DB.QueryRow(q).Scan(&n); err != nil || n != want {
+			t.Fatalf("%s = %d (%v), want %d", q, n, err, want)
+		}
+	}
+
+	// the same Google account can start again, as a new person
+	again := signup(t, ts.URL, "c1", "陳教練", "provider")
+	if me := again.do("GET", "/v1/me", nil, 200); me["id"].(float64) == 1 {
+		t.Fatal("signed back into the deleted account")
+	}
+}
+
+func TestDeleteAccountPage(t *testing.T) {
+	s, ts, _ := setup(t)
+	s.SupportEmail = "help@example.com"
+	resp, err := http.Get(ts.URL + "/delete-account")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var buf bytes.Buffer
+	_, _ = buf.ReadFrom(resp.Body)
+	if resp.StatusCode != 200 || !strings.Contains(buf.String(), "mailto:help@example.com") || !strings.Contains(buf.String(), "刪除帳號") {
+		t.Fatalf("page = %d %.200s", resp.StatusCode, buf.String())
+	}
 }

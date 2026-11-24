@@ -69,8 +69,8 @@ function TimeStack({ b, showDay }: { b: Booking; showDay?: boolean }) {
 export function BookingRow({ b, last, showDay, index = 0 }: { b: Booking; last?: boolean; showDay?: boolean; index?: number }) {
   const me = useMe();
   const p = usePalette();
-  const { t, weekdays, locale } = useI18n();
-  const other = me.role === 'provider' ? b.client_name : b.provider_name;
+  const { t, weekdays, locale, nameOf } = useI18n();
+  const other = nameOf(me.role === 'provider' ? b.client_name : b.provider_name);
   return (
     <Animated.View entering={enterItem(index)} layout={layout}>
     <ListRow
@@ -101,9 +101,9 @@ export function BookingRow({ b, last, showDay, index = 0 }: { b: Booking; last?:
 export function ActionItem({ b, last, onDone, index = 0 }: { b: Booking; last?: boolean; onDone: () => void; index?: number }) {
   const me = useMe();
   const p = usePalette();
-  const { t, titleOf, errorText } = useI18n();
+  const { t, titleOf, nameOf, errorText } = useI18n();
   const act = useAction();
-  const other = me.role === 'provider' ? b.client_name : b.provider_name;
+  const other = nameOf(me.role === 'provider' ? b.client_name : b.provider_name);
   const headline =
     b.status === 'provider_cancelled_unacked'
       ? t('status_provider_cancelled_unacked', { title: titleOf(b.provider_title) })

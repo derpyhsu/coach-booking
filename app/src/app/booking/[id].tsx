@@ -23,7 +23,7 @@ export default function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useMe();
   const p = usePalette();
-  const { t, weekdays, locale, errorText, titleOf } = useI18n();
+  const { t, weekdays, locale, errorText, titleOf, nameOf } = useI18n();
   const { data: b, error: loadError, setData, reload } = useLoad(() => api<Booking>('GET', `/v1/bookings/${id}`), [id]);
   const [sheet, setSheet] = useState<BookingAction | null>(null);
   const [reason, setReason] = useState('');
@@ -44,7 +44,7 @@ export default function BookingDetail() {
     );
   }
 
-  const other = me.role === 'provider' ? b.client_name : b.provider_name;
+  const other = nameOf(me.role === 'provider' ? b.client_name : b.provider_name);
   const doAction = (a: BookingAction) =>
     run(async () => {
       const updated = await api<Booking>('POST', `/v1/bookings/${b.id}/${actionPath(a)}`, reason.trim() ? { reason: reason.trim() } : undefined);

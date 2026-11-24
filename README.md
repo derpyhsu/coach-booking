@@ -38,3 +38,4 @@ curl localhost:8080/v1/health                      # {"status":"ok"}
 | `EXPO_ACCESS_TOKEN` | 選填。只有在 Expo 開啟「加強推播安全」時才需要 |
 | `CORS_ORIGINS` | 開發用。允許哪些網址的瀏覽器呼叫 API，例如 `http://localhost:8081`（App 的網頁預覽） |
 | `TRUST_PROXY=1` | 伺服器前面有反向代理（負載平衡器）並會改寫 `X-Forwarded-For` 時才設定。用來取得使用者真實 IP，給登入次數限制使用 |
+| `SUPPORT_EMAIL` | 選填。顯示在公開的刪除帳號頁（`/delete-account`），給打不開 App 的人寫信申請刪除。Google Play 上架時要填這一頁的網址 |

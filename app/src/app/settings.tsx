@@ -8,6 +8,7 @@ import { useMe, useSession } from '@/lib/session';
 import { span } from '@/lib/time';
 import { enablePush, openSystemSettings, pushStatus, type PushStatus } from '@/lib/push';
 import { useLoad } from '@/lib/use-load';
+import { haptic } from '@/components/motion';
 
 export default function SettingsScreen() {
   const me = useMe();
@@ -71,7 +72,56 @@ export default function SettingsScreen() {
 
       <View style={{ height: 8 }} />
       <Button label={t('signOut')} kind="dangerOutline" onPress={signOut} />
+      <DeleteAccount />
     </Screen>
+  );
+}
+
+/**
+ * Deleting the account (Google Play requires it in the app). Two steps: a
+ * plain button opens a sheet that says what goes and what stays, and the
+ * red button there only wakes up after "I understand" is switched on.
+ */
+function DeleteAccount() {
+  const me = useMe();
+  const { deleteAccount } = useSession();
+  const { t, errorText } = useI18n();
+  const p = usePalette();
+  const [open, setOpen] = useState(false);
+  const [ack, setAck] = useState(false);
+  const del = useAction();
+  const close = () => (setOpen(false), setAck(false));
+  return (
+    <>
+      <Button label={t('deleteAccount')} kind="plain" onPress={() => (haptic.warn(), setOpen(true))} />
+      <Sheet visible={open} onClose={close}>
+        <Title>{t('deleteAccountTitle')}</Title>
+        <Notice tone="warn">{t('deleteAccountWhatGoes')}</Notice>
+        <Body>{t(me.role === 'provider' ? 'deleteAccountProvider' : 'deleteAccountClient')}</Body>
+        <Body sub>{t('deleteAccountWhatStays')}</Body>
+        <Row style={{ justifyContent: 'space-between', minHeight: 48 }}>
+          <Body style={{ flex: 1 }}>{t('deleteAccountAck')}</Body>
+          <Switch
+            value={ack}
+            onValueChange={setAck}
+            accessibilityLabel={t('deleteAccountAck')}
+            trackColor={{ true: p.danger, false: p.muted }}
+            thumbColor={p.card}
+            // react-native-web paints the "on" thumb teal unless told otherwise
+            {...({ activeThumbColor: p.card } as object)}
+          />
+        </Row>
+        <ErrorText>{del.error ? errorText(del.error) : null}</ErrorText>
+        <Button
+          label={t('deleteAccountConfirm')}
+          kind="danger"
+          busy={del.busy}
+          disabled={!ack}
+          onPress={() => del.run(deleteAccount)}
+        />
+        <Button label={t('cancel')} kind="secondary" onPress={close} />
+      </Sheet>
+    </>
   );
 }
 

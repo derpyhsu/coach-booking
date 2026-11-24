@@ -37,6 +37,9 @@ type Server struct {
 	// set it when a proxy in front of the API overwrites those headers;
 	// otherwise anyone could fake their IP and dodge the sign-in limit.
 	TrustProxy bool
+	// SupportEmail is shown on the public delete-account page for people
+	// who can no longer open the app. Empty: that part is left out.
+	SupportEmail string
 
 	limitsOnce sync.Once
 	limits     limits
@@ -97,6 +100,7 @@ func (s *Server) Router() http.Handler {
 	}
 	r.Use(middleware.Logger, middleware.Recoverer, s.cors)
 	authLimit := s.limit(func(l *limits) *ratelimit.Limiter { return l.auth }, clientIP)
+	r.Get("/delete-account", s.deleteAccountPage)
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/health", s.health)
 		r.With(authLimit).Post("/auth/{provider}", s.login)
@@ -107,6 +111,7 @@ func (s *Server) Router() http.Handler {
 			r.Use(s.requireUser, s.limit(func(l *limits) *ratelimit.Limiter { return l.user }, userKey))
 			r.Get("/me", s.getMe)
 			r.Patch("/me", s.patchMe)
+			r.Delete("/me", s.deleteMe)
 			r.Post("/me/onboarding", s.onboarding)
 			r.Put("/me/devices", s.putDevice)
 			r.Delete("/me/devices", s.deleteDevice)
@@ -179,6 +184,16 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 		}
 		id, err := s.Tokens.ParseAccess(tok, s.now())
 		if err != nil {
+			writeErr(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		// a deleted account's access token stops working at once, not when it expires
+		var live bool
+		if err := s.DB.QueryRowContext(r.Context(), `SELECT deleted_at IS NULL FROM users WHERE id = ?`, id).Scan(&live); err != nil || !live {
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				internal(w, err)
+				return
+			}
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}

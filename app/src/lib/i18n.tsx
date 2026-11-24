@@ -192,6 +192,16 @@ const zh = {
   statsCount: '{n} 堂',
   noStats: '還沒有完成的課。',
   signOut: '登出',
+  deletedUser: '已刪除的使用者',
+  deleteAccount: '刪除帳號',
+  deleteAccountTitle: '要刪除帳號嗎？',
+  deleteAccountWhatGoes: '您的名字、登入方式、通知設定和邀請碼會被刪除，所有配對會解除。',
+  deleteAccountProvider: '之後的課會全部取消，學生會收到通知；每週時段會停止開放。',
+  deleteAccountClient: '之後的課會全部取消，教練會收到通知。',
+  deleteAccountWhatStays: '已經上過的課會留在對方的紀錄裡，但不會再顯示您的名字。',
+  deleteAccountAck: '我了解刪除後無法復原',
+  deleteAccountConfirm: '永久刪除我的帳號',
+  err_confirm_required: '請先確認要刪除帳號。',
   hoursUnit: '小時',
   daysUnit: '天',
 
@@ -406,6 +416,16 @@ const en: Dict = {
   statsCount: '{n} classes',
   noStats: 'No completed classes yet.',
   signOut: 'Sign out',
+  deletedUser: 'Deleted user',
+  deleteAccount: 'Delete account',
+  deleteAccountTitle: 'Delete your account?',
+  deleteAccountWhatGoes: 'Your name, sign-in, notification settings and invite code are deleted, and every connection ends.',
+  deleteAccountProvider: 'All upcoming classes are cancelled and your students are told. Your weekly hours stop.',
+  deleteAccountClient: 'All upcoming classes are cancelled and your coaches are told.',
+  deleteAccountWhatStays: 'Past classes stay in the other person\'s history, without your name.',
+  deleteAccountAck: 'I understand this cannot be undone',
+  deleteAccountConfirm: 'Delete my account for good',
+  err_confirm_required: 'Please confirm that you want to delete your account.',
   hoursUnit: 'hours',
   daysUnit: 'days',
 
@@ -475,6 +495,8 @@ type Ctx = {
   weekdays: string[];
   /** The provider's title, or the default word when they did not set one. */
   titleOf: (title: string | null | undefined) => string;
+  /** A person's name, or "deleted user" when their account is gone (the server blanks it). */
+  nameOf: (name: string | null | undefined) => string;
   /** Translates a server error code. */
   errorText: (e: unknown) => string;
 };
@@ -506,6 +528,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       t,
       weekdays: d.weekdays,
       titleOf: (title) => title?.trim() || d.defaultTitle,
+      nameOf: (name) => name?.trim() || d.deletedUser,
       errorText: (e: unknown) => {
         const code = (e as { code?: string })?.code ?? 'internal';
         const key = `err_${code}` as MessageKey;

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>刪除帳號 Delete your account・教練約課</title>
+<style>
+:root{--bg:#F3F5F9;--card:#FFFFFF;--text:#10172A;--sub:#586274;--border:#E3E7EE;--ink:#16223A;--accent:#FF6A2B;--warn:#FFE3D4}
+@media (prefers-color-scheme: dark){:root{--bg:#0C1220;--card:#161F33;--text:#EEF1F6;--sub:#A3ADBF;--border:#263049;--ink:#22304E;--warn:#3A2418}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.65 "Noto Sans TC",system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--ink);color:#fff;padding:28px 20px 24px}
+header b{display:block;font-size:13px;letter-spacing:.08em;color:#FFB48F}
+header h1{margin:4px 0 0;font-size:24px;line-height:1.3}
+header h1 span{display:block;font-size:17px;font-weight:500;opacity:.8}
+main{max-width:640px;margin:0 auto;padding:8px 16px 48px}
+section{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:4px 20px 12px;margin-top:16px}
+h2{font-size:18px;margin:16px 0 4px;border-left:4px solid var(--accent);padding-left:10px}
+ol,ul{padding-left:22px;margin:8px 0}
+li{margin:4px 0}
+.note{background:var(--warn);border-radius:10px;padding:10px 14px;margin:10px 0}
+.sub{color:var(--sub);font-size:14px}
+a{color:inherit}
+</style>
+</head>
+<body>
+<header>
+  <b>教練約課 Coach Booking</b>
+  <h1>刪除帳號<span>Delete your account</span></h1>
+</header>
+<main>
+<section lang="zh-Hant">
+  <h2>在 App 裡刪除</h2>
+  <ol>
+    <li>打開教練約課，點右上角的頭像，進入「我的帳號與設定」。</li>
+    <li>滑到最下面，點「刪除帳號」。</li>
+    <li>看完說明後，打開「我了解刪除後無法復原」，再點「永久刪除我的帳號」。</li>
+  </ol>
+  <p>帳號會立刻刪除，所有手機上的登入也會一起失效。</p>
+  {{if .Email}}<h2>沒辦法打開 App？</h2>
+  <p>請用您登入時的 Google 或 LINE 帳號名稱，寫信到 <a href="mailto:{{.Email}}?subject=Delete%20my%20account">{{.Email}}</a>，主旨寫「刪除帳號」。我們會在 7 天內處理並回信。</p>{{end}}
+  <h2>會刪除的資料</h2>
+  <ul>
+    <li>您的名字和 Email</li>
+    <li>登入方式（Google、LINE），之後用同一個帳號登入會是全新的帳號</li>
+    <li>所有登入狀態、推播通知用的裝置代碼、邀請碼</li>
+    <li>您寫的取消原因</li>
+    <li>所有配對會解除，之後的課會取消並通知對方；教練的每週時段會停止開放</li>
+  </ul>
+  <h2>會保留的資料</h2>
+  <ul>
+    <li>已經上過或已取消的課（日期、時間、狀態），因為那也是對方的上課紀錄。這些紀錄不會再顯示您的名字，只會顯示「已刪除的使用者」。</li>
+  </ul>
+  <p class="note">刪除後無法復原。</p>
+</section>
+
+<section lang="en">
+  <h2>Delete in the app</h2>
+  <ol>
+    <li>Open Coach Booking and tap your avatar at the top right to open Account and settings.</li>
+    <li>Scroll to the bottom and tap “Delete account”.</li>
+    <li>Read what happens, switch on “I understand this cannot be undone”, then tap “Delete my account for good”.</li>
+  </ol>
+  <p>The account is deleted at once, and you are signed out on every phone.</p>
+  {{if .Email}}<h2>Can’t open the app?</h2>
+  <p>Email <a href="mailto:{{.Email}}?subject=Delete%20my%20account">{{.Email}}</a> with the subject “Delete my account” and the name on the Google or LINE account you signed in with. We handle requests within 7 days and reply when done.</p>{{end}}
+  <h2>What is deleted</h2>
+  <ul>
+    <li>Your name and email</li>
+    <li>Your sign-in (Google, LINE): signing in again with the same account starts a brand new account</li>
+    <li>All sessions, the device codes used for notifications, and your invite code</li>
+    <li>Cancellation reasons you wrote</li>
+    <li>Every connection ends, upcoming classes are cancelled and the other person is told; a coach’s weekly hours stop</li>
+  </ul>
+  <h2>What is kept</h2>
+  <ul>
+    <li>Past and cancelled classes (date, time, status), because they are also the other person’s history. They no longer show your name, only “Deleted user”.</li>
+  </ul>
+  <p class="note">This cannot be undone.</p>
+</section>
+</main>
+</body>
+</html>
