@@ -6,9 +6,9 @@ import Animated from 'react-native-reanimated';
 import { actionPath, api, type Booking, type BookingAction, type BookingStatus } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
-import { dayLabel, hhmm, rangeLabel } from '@/lib/time';
+import { dayLabel, daysFromToday, hhmm, rangeLabel } from '@/lib/time';
 
-import { enterItem, exitFade, haptic, layout } from './motion';
+import { enterItem, exitFade, haptic, layout, PressableScale } from './motion';
 import { Button, ErrorText, Icon, ListRow, num, radius, space, type, useAction, usePalette } from './kit';
 
 const statusIcon: Record<BookingStatus, SymbolViewProps['name']> = {
@@ -56,10 +56,12 @@ const openDetail = (b: Booking) => router.push({ pathname: '/booking/[id]', para
 /** The day above, the big time below: what people scan a list for. */
 function TimeStack({ b, showDay }: { b: Booking; showDay?: boolean }) {
   const p = usePalette();
-  const { weekdays, locale } = useI18n();
+  const { t, weekdays, locale } = useI18n();
+  const d = daysFromToday(b.start_at);
+  const day = d === 0 ? t('nextToday') : d === 1 ? t('nextTomorrow') : dayLabel(b.start_at, weekdays, locale);
   return (
-    <View style={{ width: showDay ? 80 : 64 }}>
-      {showDay ? <Text numberOfLines={1} style={[type.caption, { color: p.sub, fontWeight: '500' }]}>{dayLabel(b.start_at, weekdays, locale)}</Text> : null}
+    <View style={{ width: 88 }}>
+      {showDay ? <Text numberOfLines={1} style={[type.label, { color: p.sub, fontWeight: '400' }]}>{day}</Text> : null}
       <Text style={[num.row, { color: p.text }]}>{hhmm(b.start_at)}</Text>
     </View>
   );
@@ -78,13 +80,15 @@ export function BookingRow({ b, last, showDay, index = 0 }: { b: Booking; last?:
       label={`${rangeLabel(b.start_at, b.end_at, weekdays, locale)} ${t('withPerson', { name: other })}`}
       onPress={() => openDetail(b)}>
       <TimeStack b={b} showDay={showDay} />
-      <Text style={[type.body, { color: p.text, fontWeight: '500', flex: 1 }]} numberOfLines={1}>
-        {other}
-      </Text>
-      {b.status !== 'booked' ? (
-        <StatusBadge status={b.status} title={b.provider_title} />
-      ) : b.location ? (
-        <Text style={[type.label, { color: p.sub, fontWeight: '400' }]} numberOfLines={1}>
+      <View style={{ flex: 1, gap: space.xs }}>
+        <Text style={[type.body, { color: p.text, fontWeight: '500' }]} numberOfLines={1}>
+          {other}
+        </Text>
+        {/* a status that needs noticing sits under the name, so long names keep their room */}
+        {b.status !== 'booked' ? <StatusBadge status={b.status} title={b.provider_title} /> : null}
+      </View>
+      {b.location ? (
+        <Text style={[type.label, { color: p.sub, fontWeight: '400', maxWidth: '32%' }]} numberOfLines={1}>
           {b.location}
         </Text>
       ) : null}
@@ -93,21 +97,36 @@ export function BookingRow({ b, last, showDay, index = 0 }: { b: Booking; last?:
   );
 }
 
+/** "今天 19:00", "明天 19:00", "11/26（四）19:00": when, in the words people use. */
+function whenWords(iso: string, t: ReturnType<typeof useI18n>['t'], day: string) {
+  const d = daysFromToday(iso);
+  const time = hhmm(iso);
+  if (d === 0) return t('whenToday', { time });
+  if (d === 1) return t('whenTomorrow', { time });
+  return t('whenOn', { day, time });
+}
+
 /**
- * Something waiting on me, with its answer buttons right there, so the
- * common case never needs a second screen. Cancelling still goes through
- * the detail screen, where the reason is typed.
+ * Something waiting on me, said as one sentence ("王小明想取消今天 19:00
+ * 的課"), with its answer buttons right there, so the common case never
+ * needs a second screen. A white card with the orange start-line edge: it
+ * stands out from the list without shouting louder than the next class.
  */
-export function ActionItem({ b, last, onDone, index = 0 }: { b: Booking; last?: boolean; onDone: () => void; index?: number }) {
+export function ActionItem({ b, onDone, index = 0 }: { b: Booking; last?: boolean; onDone: () => void; index?: number }) {
   const me = useMe();
   const p = usePalette();
-  const { t, titleOf, nameOf, errorText } = useI18n();
+  const { t, titleOf, nameOf, errorText, weekdays, locale } = useI18n();
   const act = useAction();
   const other = nameOf(me.role === 'provider' ? b.client_name : b.provider_name);
+  const when = whenWords(b.start_at, t, dayLabel(b.start_at, weekdays, locale));
   const headline =
-    b.status === 'provider_cancelled_unacked'
-      ? t('status_provider_cancelled_unacked', { title: titleOf(b.provider_title) })
-      : `${other}・${t(`status_${b.status}`, { title: titleOf(b.provider_title) })}`;
+    b.status === 'cancel_requested'
+      ? t('askCancel', { name: other, when })
+      : b.status === 'pending_approval'
+        ? t('askBook', { name: other, when })
+        : b.status === 'provider_cancelled_unacked'
+          ? t('askCancelled', { title: titleOf(b.provider_title), when })
+          : `${other}・${t(`status_${b.status}`, { title: titleOf(b.provider_title) })}`;
   const actions = b.allowed_actions.filter((a) => a !== 'cancel');
   // the "no" answer sits on the left as an outline button, the "yes" on the right
   const isNo = (a: BookingAction) => a === 'reject' || a === 'reject_cancel_request';
@@ -122,26 +141,25 @@ export function ActionItem({ b, last, onDone, index = 0 }: { b: Booking; last?: 
       entering={enterItem(index)}
       exiting={exitFade}
       layout={layout}
-      style={{ paddingVertical: space.md - 2, gap: space.sm + 2, borderBottomWidth: last ? 0 : 1, borderBottomColor: p.border }}>
-      <ListRow last onPress={() => openDetail(b)} label={headline}>
-        <TimeStack b={b} showDay />
-        <View style={{ flex: 1 }}>
-          <Text style={[type.body, { color: p.text, fontWeight: '700' }]}>{headline}</Text>
-          {b.cancel_reason ? (
-            <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{t('cancelReason', { reason: b.cancel_reason })}</Text>
-          ) : null}
-        </View>
-      </ListRow>
-      <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
-      {actions.length > 0 ? (
-        <View style={{ flexDirection: 'row', gap: space.sm }}>
-          {[...actions].sort((a, b) => Number(isNo(b)) - Number(isNo(a))).map((a) => (
-            <View key={a} style={{ flex: 1 }}>
-              <Button label={t(`action_${a}`)} kind={isNo(a) ? 'secondary' : 'primary'} busy={act.busy} onPress={() => run(a)} />
-            </View>
-          ))}
-        </View>
-      ) : null}
+      style={{ backgroundColor: p.card, borderRadius: radius.lg, overflow: 'hidden', marginTop: space.sm }}>
+      <View style={{ position: 'absolute', left: 0, top: space.md, bottom: space.md, width: space.xs, borderTopRightRadius: 2, borderBottomRightRadius: 2, backgroundColor: p.accent }} />
+      <View style={{ padding: space.md, gap: space.md - 4 }}>
+        <PressableScale accessibilityRole="button" accessibilityLabel={headline} onPress={() => openDetail(b)} scaleTo={0.99}>
+          <Text style={[type.title, { color: p.text }]}>{headline}</Text>
+          {b.cancel_reason ? <Text style={[type.body, { color: p.sub, marginTop: space.xs - 2 }]}>{t('cancelReason', { reason: b.cancel_reason })}</Text> : null}
+          {!b.cancel_reason && b.location ? <Text style={[type.body, { color: p.sub, marginTop: space.xs - 2 }]}>{b.location}</Text> : null}
+        </PressableScale>
+        <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
+        {actions.length > 0 ? (
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            {[...actions].sort((a, b) => Number(isNo(b)) - Number(isNo(a))).map((a) => (
+              <View key={a} style={{ flex: 1 }}>
+                <Button label={t(`action_${a}`)} kind={isNo(a) ? 'secondary' : 'primary'} busy={act.busy} onPress={() => run(a)} />
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
     </Animated.View>
   );
 }

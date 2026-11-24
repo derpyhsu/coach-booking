@@ -2,11 +2,10 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 
-import { Body, Button, Card, Chip, LanguagePicker, ErrorText, Field, Heading, Notice, Row, Screen, Sheet, Title, useAction, usePalette } from '@/components/kit';
+import { Body, Button, ErrorText, Field, LanguagePicker, Notice, Row, Screen, SettingRow, SettingsGroup, Sheet, space, Title, useAction, usePalette } from '@/components/kit';
 import { api, type FeedbackThread, type Locale, type MonthCount, type ProviderSettings, type Template } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { LANGUAGES, useI18n } from '@/lib/i18n';
 import { useMe, useSession } from '@/lib/session';
-import { span } from '@/lib/time';
 import { enablePush, openSystemSettings, pushStatus, type PushStatus } from '@/lib/push';
 import { useLoad } from '@/lib/use-load';
 import { openPrivacy } from '@/lib/links';
@@ -15,10 +14,8 @@ import { haptic } from '@/components/motion';
 export default function SettingsScreen() {
   const me = useMe();
   const { reloadMe, signOut } = useSession();
-  const { t, locale, setLocale, errorText } = useI18n();
-  const [name, setName] = useState(me.display_name);
-  const profile = useAction();
-  const [savedProfile, setSavedProfile] = useState(false);
+  const { t, locale, setLocale } = useI18n();
+  const [edit, setEdit] = useState<null | 'name' | 'language'>(null);
   const stats = useLoad(() => api<MonthCount[]>('GET', '/v1/stats/monthly'));
   const feedback = useLoad(() => api<FeedbackThread[]>('GET', '/v1/me/feedback'));
   const unread = feedback.data?.filter((f) => f.unread).length ?? 0;
@@ -27,65 +24,111 @@ export default function SettingsScreen() {
     setLocale(l);
     // the server sends push notifications in this language too
     api('PATCH', '/v1/me', { locale: l }).catch(() => {});
+    setEdit(null);
   };
 
   return (
     <Screen underHeader>
-
-      <Heading>{t('language')}</Heading>
-      <LanguagePicker value={locale} onChange={changeLocale} />
-
-      <Heading>{t('notifications')}</Heading>
-      <NotificationSetting />
-
-      <Heading>{t('profile')}</Heading>
-      <Card>
-        <Field label={t('displayName')} value={name} onChangeText={(v) => (setName(v), setSavedProfile(false))} maxLength={30} />
-        <ErrorText>{profile.error ? errorText(profile.error) : null}</ErrorText>
-        {savedProfile ? <Body sub>{t('saved')}</Body> : null}
-        <Button
-          label={t('save')}
-          kind="secondary"
-          busy={profile.busy}
-          disabled={!name.trim() || name.trim() === me.display_name}
-          onPress={() =>
-            profile.run(async () => {
-              await api('PATCH', '/v1/me', { display_name: name.trim() });
-              await reloadMe();
-              setSavedProfile(true);
-            })
-          }
-        />
-      </Card>
+      <SettingsGroup title={t('account')}>
+        <SettingRow label={t('displayName')} value={me.display_name} onPress={() => setEdit('name')} />
+        <SettingRow label={t('language')} value={LANGUAGES.find((l) => l.code === locale)?.name} onPress={() => setEdit('language')} />
+        <NotificationRow />
+      </SettingsGroup>
 
       {me.role === 'provider' && <ProviderSection />}
 
-      <Heading>{t('stats')}</Heading>
-      <Card>
-        {stats.data?.length ? (
-          stats.data.map((m) => (
-            <Row key={m.month} style={{ justifyContent: 'space-between' }}>
-              <Body>{m.month}</Body>
-              <Body style={{ fontWeight: '600' }}>{t('statsCount', { n: m.count })}</Body>
-            </Row>
-          ))
-        ) : (
-          <Body sub>{t('noStats')}</Body>
-        )}
-      </Card>
+      {stats.data?.length ? (
+        <SettingsGroup title={t('stats')}>
+          {stats.data.slice(0, 3).map((m, i, all) => (
+            <SettingRow key={m.month} label={m.month} value={t('statsCount', { n: m.count })} last={i === all.length - 1} />
+          ))}
+        </SettingsGroup>
+      ) : null}
 
-      <Heading>{t('feedback')}</Heading>
-      <Card>
-        <Body sub>{t('feedbackIntro')}</Body>
-        {unread > 0 ? <Notice>{t('feedbackUnread', { n: unread })}</Notice> : null}
-        <Button label={t('feedbackOpen')} kind="secondary" onPress={() => router.push('/feedback')} />
-      </Card>
+      <SettingsGroup title={t('support')}>
+        <SettingRow label={t('feedback')} value={unread > 0 ? t('feedbackUnread', { n: unread }) : undefined} tone={unread > 0 ? 'accent' : undefined} onPress={() => router.push('/feedback')} />
+        <SettingRow label={t('privacyPolicy')} onPress={openPrivacy} last />
+      </SettingsGroup>
 
-      <View style={{ height: 8 }} />
+      <View style={{ height: space.sm }} />
       <Button label={t('signOut')} kind="dangerOutline" onPress={signOut} />
-      <Button label={t('privacyPolicy')} kind="plain" onPress={openPrivacy} />
       <DeleteAccount />
+
+      <TextSheet
+        visible={edit === 'name'}
+        title={t('displayName')}
+        value={me.display_name}
+        maxLength={30}
+        onClose={() => setEdit(null)}
+        onSave={async (v) => {
+          await api('PATCH', '/v1/me', { display_name: v });
+          await reloadMe();
+        }}
+      />
+      <Sheet visible={edit === 'language'} onClose={() => setEdit(null)}>
+        <Title>{t('language')}</Title>
+        <LanguagePicker value={locale} onChange={changeLocale} />
+      </Sheet>
     </Screen>
+  );
+}
+
+/** One value edited in a sheet: a field, save, cancel. */
+function TextSheet({
+  visible,
+  title,
+  hint,
+  value,
+  numeric,
+  maxLength,
+  onClose,
+  onSave,
+}: {
+  visible: boolean;
+  title: string;
+  hint?: string;
+  value: string;
+  numeric?: boolean;
+  maxLength?: number;
+  onClose: () => void;
+  onSave: (v: string) => Promise<void>;
+}) {
+  const { t, errorText } = useI18n();
+  const [v, setV] = useState(value);
+  const save = useAction();
+  useEffect(() => {
+    if (visible) {
+      setV(value);
+      save.setError(null);
+    }
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <Title>{title}</Title>
+      <Field
+        label={title}
+        hint={hint}
+        value={v}
+        onChangeText={(x) => setV(numeric ? x.replace(/\D/g, '') : x)}
+        keyboardType={numeric ? 'number-pad' : undefined}
+        maxLength={maxLength}
+        autoFocus
+      />
+      <ErrorText>{save.error ? errorText(save.error) : null}</ErrorText>
+      <Button
+        label={t('save')}
+        busy={save.busy}
+        disabled={!v.trim() || v.trim() === value}
+        onPress={() =>
+          save.run(async () => {
+            await onSave(v.trim());
+            haptic.success();
+            onClose();
+          })
+        }
+      />
+      <Button label={t('cancel')} kind="secondary" onPress={onClose} />
+    </Sheet>
   );
 }
 
@@ -138,97 +181,74 @@ function DeleteAccount() {
 }
 
 function ProviderSection() {
-  const { t, weekdays, locale, errorText } = useI18n();
+  const { t } = useI18n();
   const p = usePalette();
   const settings = useLoad(() => api<ProviderSettings>('GET', '/v1/provider/settings'));
   const templates = useLoad(() => api<Template[]>('GET', '/v1/provider/templates'));
-  const [form, setForm] = useState<{ title: string; cutoff: string; horizon: string; approval: boolean } | null>(null);
-  const [saved, setSaved] = useState(false);
-  const save = useAction();
-
-  useEffect(() => {
-    const s = settings.data;
-    if (s && !form) {
-      setForm({ title: s.title, cutoff: String(s.cancel_cutoff_hours), horizon: String(s.horizon_days), approval: s.require_approval });
-    }
-  }, [settings.data, form]);
-
-  const edit = (patch: Partial<NonNullable<typeof form>>) => {
-    setSaved(false);
-    setForm((f) => (f ? { ...f, ...patch } : f));
+  const [edit, setEdit] = useState<null | 'title' | 'cutoff' | 'horizon'>(null);
+  const s = settings.data;
+  // each change saves at once: there is no form-wide save button to forget
+  const patch = async (body: Partial<{ title: string; require_approval: boolean; cancel_cutoff_hours: number; horizon_days: number }>) => {
+    settings.setData(await api<ProviderSettings>('PATCH', '/v1/provider/settings', body));
   };
-
+  if (!s) return null;
   return (
     <>
-      <Heading>{t('providerSettings')}</Heading>
-      {form && (
-        <Card>
-          <Field label={t('title')} hint={t('titleHint')} value={form.title} onChangeText={(v) => edit({ title: v })} maxLength={20} />
-          <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-            <Body style={{ flex: 1 }}>{t('requireApproval')}</Body>
-            <Switch value={form.approval} onValueChange={(v) => edit({ approval: v })} accessibilityLabel={t('requireApproval')} trackColor={{ true: p.primary }} />
-          </Row>
-          <Field
-            label={`${t('cutoffHours')}（${t('hoursUnit')}）`}
-            value={form.cutoff}
-            onChangeText={(v) => edit({ cutoff: v.replace(/\D/g, '') })}
-            keyboardType="number-pad"
-          />
-          <Field
-            label={`${t('horizonDays')}（${t('daysUnit')}）`}
-            hint={t('horizonHint')}
-            value={form.horizon}
-            onChangeText={(v) => edit({ horizon: v.replace(/\D/g, '') })}
-            keyboardType="number-pad"
-          />
-          <ErrorText>{save.error ? errorText(save.error) : null}</ErrorText>
-          {saved ? <Body sub>{t('saved')}</Body> : null}
-          <Button
-            label={t('save')}
-            busy={save.busy}
-            onPress={() =>
-              save.run(async () => {
-                settings.setData(
-                  await api<ProviderSettings>('PATCH', '/v1/provider/settings', {
-                    title: form.title.trim(),
-                    require_approval: form.approval,
-                    cancel_cutoff_hours: Number(form.cutoff),
-                    horizon_days: Number(form.horizon),
-                  }),
-                );
-                setSaved(true);
-              })
-            }
-          />
-        </Card>
-      )}
+      <SettingsGroup title={t('providerSettings')}>
+        <SettingRow label={t('weeklySlots')} value={templates.data?.length ? t('hoursCount', { n: templates.data.length }) : t('noTemplatesShort')} onPress={() => router.push('/hours')} />
+        <SettingRow label={t('rowTitle')} value={s.title} onPress={() => setEdit('title')} />
+        <SettingRow
+          label={t('requireApproval')}
+          right={
+            <Switch
+              value={s.require_approval}
+              onValueChange={(v) => {
+                settings.setData({ ...s, require_approval: v });
+                patch({ require_approval: v }).catch(() => settings.reload());
+              }}
+              accessibilityLabel={t('requireApproval')}
+              trackColor={{ true: p.primary, false: p.outline }}
+              thumbColor={p.card}
+              {...({ activeThumbColor: p.card } as object)}
+            />
+          }
+        />
+        <SettingRow label={t('rowCutoff')} value={t('valueCutoff', { n: s.cancel_cutoff_hours })} onPress={() => setEdit('cutoff')} />
+        <SettingRow label={t('rowHorizon')} value={t('valueHorizon', { n: s.horizon_days })} onPress={() => setEdit('horizon')} last />
+      </SettingsGroup>
 
-      <Heading>{t('weeklySlots')}</Heading>
-      <Card>
-        <Body sub>{templates.data?.length ? t('hoursCount', { n: templates.data.length }) : t('noTemplates')}</Body>
-        <Button label={t('manageHours')} kind="secondary" onPress={() => router.push('/hours')} />
-      </Card>
+      <TextSheet visible={edit === 'title'} title={t('rowTitle')} hint={t('titleHint')} value={s.title} maxLength={20} onClose={() => setEdit(null)} onSave={(v) => patch({ title: v })} />
+      <TextSheet
+        visible={edit === 'cutoff'}
+        title={`${t('cutoffHours')}（${t('hoursUnit')}）`}
+        value={String(s.cancel_cutoff_hours)}
+        numeric
+        onClose={() => setEdit(null)}
+        onSave={(v) => patch({ cancel_cutoff_hours: Number(v) })}
+      />
+      <TextSheet
+        visible={edit === 'horizon'}
+        title={`${t('horizonDays')}（${t('daysUnit')}）`}
+        hint={t('horizonHint')}
+        value={String(s.horizon_days)}
+        numeric
+        onClose={() => setEdit(null)}
+        onSave={(v) => patch({ horizon_days: Number(v) })}
+      />
     </>
   );
 }
 
-/** Where notifications stand, with the one action that changes it. */
-function NotificationSetting() {
+/** Where notifications stand, as a row whose tap does the one thing that changes it. */
+function NotificationRow() {
   const { t } = useI18n();
   const [status, setStatus] = useState<PushStatus | null>(null);
   useEffect(() => {
     pushStatus().then(setStatus);
   }, []);
-  if (!status) return null;
-  if (status === 'unsupported') return <Body sub>{t('pushUnsupported')}</Body>;
-  if (status === 'granted') return <Body>{t('pushOn')}</Body>;
-  if (status === 'denied') {
-    return (
-      <>
-        <Body sub>{t('pushDeniedNote')}</Body>
-        <Button label={t('pushOpenSettings')} kind="secondary" onPress={openSystemSettings} />
-      </>
-    );
-  }
-  return <Button label={t('pushEnable')} kind="secondary" onPress={async () => setStatus(await enablePush().catch(() => 'undetermined' as const))} />;
+  if (!status) return <SettingRow label={t('notifications')} last />;
+  if (status === 'unsupported') return <SettingRow label={t('notifications')} value={t('pushNotHere')} last />;
+  if (status === 'granted') return <SettingRow label={t('notifications')} value={t('pushOn')} last />;
+  if (status === 'denied') return <SettingRow label={t('notifications')} value={t('pushOff')} onPress={openSystemSettings} last />;
+  return <SettingRow label={t('notifications')} value={t('pushEnable')} tone="accent" onPress={async () => setStatus(await enablePush().catch(() => 'undetermined' as const))} last />;
 }

@@ -43,9 +43,9 @@ export function PushPrompt() {
       entering={enterFade}
       exiting={exitFade}
       layout={layout}
-      style={{ backgroundColor: p.card, borderRadius: radius.lg - 2, padding: space.md, gap: space.md - 4, borderWidth: 1.5, borderColor: p.accentSoft }}>
+      style={{ backgroundColor: p.card, borderRadius: radius.lg - 2, padding: space.md, gap: space.md - 4, borderWidth: 0 }}>
       <View style={{ flexDirection: 'row', gap: space.sm + 2, alignItems: 'flex-start' }}>
-        <Icon name={{ ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' }} color={p.accentText} size={22} />
+        <Icon name={{ ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' }} color={p.sub} size={22} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[type.bodyStrong, { color: p.text }]}>{t('pushPromptTitle')}</Text>
           <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>

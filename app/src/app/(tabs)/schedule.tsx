@@ -28,6 +28,7 @@ import {
   useAction,
   usePalette,
   type Palette,
+  Segmented,
 } from '@/components/kit';
 import { Celebrate, enterFade, enterItem, haptic, layout, PressableScale, usePop } from '@/components/motion';
 import { api, type Booking, type Pairing, type Slot } from '@/lib/api';
@@ -93,15 +94,12 @@ export default function ScheduleScreen() {
             </Row>
           )}
           {/* students choose: a list of the next open times, or the week grid */}
-          <Row style={{ gap: space.xs + 2 }}>
-            <Chip label={t('viewList')} selected={view === 'list'} onPress={() => pickView('list')} />
-            <Chip label={t('viewGrid')} selected={view === 'grid'} onPress={() => pickView('grid')} />
-          </Row>
+          <Segmented options={[{ value: 'list', label: t('viewList') }, { value: 'grid', label: t('viewGrid') }]} value={view} onChange={pickView} />
           {providerId !== null &&
             (view === 'list' ? (
-              <SlotList key={`l${providerId}`} providerId={providerId} reloadRef={gridReload} />
+              <SlotList key={`l${providerId}`} providerId={providerId} reloadRef={gridReload} rules={list.find((x) => x.user_id === providerId)} />
             ) : (
-              <WeekGrid key={providerId} providerId={providerId} reloadRef={gridReload} />
+              <WeekGrid key={providerId} providerId={providerId} reloadRef={gridReload} rules={list.find((x) => x.user_id === providerId)} />
             ))}
         </>
       )}
@@ -120,7 +118,7 @@ const GAP = space.xs;
  * disappear when booked; they only change state, shown by colour AND a
  * word or icon so it reads without colour too.
  */
-function WeekGrid({ providerId, reloadRef }: { providerId: number; reloadRef?: MutableRefObject<(() => Promise<void>) | null> }) {
+function WeekGrid({ providerId, reloadRef, rules }: { providerId: number; reloadRef?: MutableRefObject<(() => Promise<void>) | null>; rules?: Pairing }) {
   const me = useMe();
   const isProvider = me.role === 'provider';
   const p = usePalette();
@@ -282,10 +280,10 @@ function WeekGrid({ providerId, reloadRef }: { providerId: number; reloadRef?: M
       <Sheet visible={selected !== null} onClose={() => setSelected(null)}>
         {selected && (
           <>
-            <Text accessibilityRole="header" style={[type.title, { color: p.text, fontSize: 19, lineHeight: 26 }]}>
+            <Text accessibilityRole="header" style={[type.headline, { color: p.text }]}>
               {isProvider ? (selected.kind === 'closed' ? t('openSlot') : t('closeSlot')) : t('confirmBook')}
             </Text>
-            <View style={{ paddingLeft: space.md - 2, borderLeftWidth: 4, borderLeftColor: p.accent, gap: space.xs }}>
+            <View style={{ gap: space.xs }}>
               <Text style={[type.label, { color: p.sub, fontWeight: '700' }]}>{dayLabel(selected.slot.start_at, weekdays, locale)}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
                 <Text style={[num.big, { color: p.text }]}>{hhmm(selected.slot.start_at)}</Text>
@@ -299,13 +297,14 @@ function WeekGrid({ providerId, reloadRef }: { providerId: number; reloadRef?: M
               </Row>
             ) : null}
             {isProvider && selected.kind !== 'closed' ? <Body sub>{t('closeSlotHint')}</Body> : null}
+            {!isProvider ? <BookRules rules={rules} /> : null}
             <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               <View style={{ flex: 1 }}>
-                <Button label={t('cancel')} kind="secondary" onPress={() => setSelected(null)} />
+                <Button label={isProvider ? t('cancel') : t('notNow')} kind="secondary" onPress={() => setSelected(null)} />
               </View>
               <View style={{ flex: 2 }}>
-                <Button label={isProvider ? t('ok') : t('book')} kind={isProvider ? 'primary' : 'accent'} busy={act.busy} onPress={confirm} />
+                <Button label={isProvider ? t('ok') : t('bookThis')} kind={isProvider ? 'primary' : 'accent'} busy={act.busy} onPress={confirm} />
               </View>
             </View>
           </>
@@ -426,7 +425,7 @@ function GridCell({ cell, palette: p, a11y, onPress }: { cell?: Cell; palette: P
  * The student's list view: the next open times, grouped by day, nearest
  * first. One tap opens the same confirmation as the grid.
  */
-function SlotList({ providerId, reloadRef }: { providerId: number; reloadRef?: MutableRefObject<(() => Promise<void>) | null> }) {
+function SlotList({ providerId, reloadRef, rules }: { providerId: number; reloadRef?: MutableRefObject<(() => Promise<void>) | null>; rules?: Pairing }) {
   const p = usePalette();
   const { t, weekdays, locale, errorText } = useI18n();
   const { data, error, loading, reload } = useLoad(() => {
@@ -460,9 +459,19 @@ function SlotList({ providerId, reloadRef }: { providerId: number; reloadRef?: M
       await reload();
     });
 
+  // one place for every slot (the usual case): say it once instead of on every row
+  const places = new Set(days.flatMap(([, ss]) => ss.map((x) => x.location ?? '')));
+  const onePlace = places.size === 1 ? [...places][0] : null;
+
   return (
     <View style={{ gap: space.sm }}>
       <Notice>{done}</Notice>
+      {onePlace ? (
+        <Row style={{ gap: space.sm }}>
+          <Icon name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} color={p.sub} size={18} />
+          <Text style={[type.label, { color: p.sub, fontWeight: '400', flex: 1 }]}>{onePlace}</Text>
+        </Row>
+      ) : null}
       {error ? (
         <LoadError error={error} onRetry={reload} />
       ) : loading && !data ? (
@@ -486,9 +495,9 @@ function SlotList({ providerId, reloadRef }: { providerId: number; reloadRef?: M
                   <Text style={[num.small, { color: p.sub }]}>{t('until', { time: hhmm(s.end_at) })}</Text>
                 </View>
                 <Text numberOfLines={1} style={[type.label, { color: p.sub, fontWeight: '400', flex: 1 }]}>
-                  {s.location ?? ''}
+                  {onePlace ? '' : (s.location ?? '')}
                 </Text>
-                <Text style={[type.label, { color: p.accentText, fontWeight: '700' }]}>{t('book')}</Text>
+                <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={20} />
               </ListRow>
             ))}
           </Animated.View>
@@ -500,10 +509,10 @@ function SlotList({ providerId, reloadRef }: { providerId: number; reloadRef?: M
       <Sheet visible={selected !== null} onClose={() => setSelected(null)}>
         {selected && (
           <>
-            <Text accessibilityRole="header" style={[type.title, { color: p.text, fontSize: 19, lineHeight: 26 }]}>
+            <Text accessibilityRole="header" style={[type.headline, { color: p.text }]}>
               {t('confirmBook')}
             </Text>
-            <View style={{ paddingLeft: space.md - 2, borderLeftWidth: 4, borderLeftColor: p.accent, gap: space.xs }}>
+            <View style={{ gap: space.xs }}>
               <Text style={[type.label, { color: p.sub, fontWeight: '700' }]}>{dayLabel(selected.start_at, weekdays, locale)}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
                 <Text style={[num.big, { color: p.text }]}>{hhmm(selected.start_at)}</Text>
@@ -516,18 +525,32 @@ function SlotList({ providerId, reloadRef }: { providerId: number; reloadRef?: M
                 <Body>{selected.location}</Body>
               </Row>
             ) : null}
+            <BookRules rules={rules} />
             <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               <View style={{ flex: 1 }}>
-                <Button label={t('cancel')} kind="secondary" onPress={() => setSelected(null)} />
+                <Button label={t('notNow')} kind="secondary" onPress={() => setSelected(null)} />
               </View>
               <View style={{ flex: 2 }}>
-                <Button label={t('book')} kind="accent" busy={act.busy} onPress={confirm} />
+                <Button label={t('bookThis')} kind="accent" busy={act.busy} onPress={confirm} />
               </View>
             </View>
           </>
         )}
       </Sheet>
+    </View>
+  );
+}
+
+/** What the student agrees to by booking, said before they tap. */
+function BookRules({ rules }: { rules?: Pairing }) {
+  const { t, titleOf } = useI18n();
+  if (!rules || rules.cancel_cutoff_hours === undefined) return null;
+  const title = titleOf('');
+  return (
+    <View style={{ gap: space.xs }}>
+      {rules.require_approval ? <Body sub>{t('ruleApproval', { title })}</Body> : null}
+      {rules.cancel_cutoff_hours > 0 ? <Body sub>{t('ruleCutoff', { n: rules.cancel_cutoff_hours, title })}</Body> : null}
     </View>
   );
 }

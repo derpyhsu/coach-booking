@@ -3,7 +3,8 @@
 The design source of truth for the app. Code in `app/src/components/kit.tsx`
 implements it; screens use the kit's tokens and components only (no raw
 colours, sizes or fonts in screen code). Mockups: the "起跑線：主要畫面" design
-canvas.
+canvas. Process files (references, teardowns, directions, critic reviews):
+`design/` (`direction.md`, `system.md`, `references.md`, `review-*.md`).
 
 ## App read
 
@@ -28,7 +29,8 @@ canvas.
 | `border` | #E3E7EE | #252F45 | hairlines between rows |
 | `outline` | #D5DBE5 | #36425C | outline buttons, inputs |
 | `ink` | #16223A | #1C2A4A | hero card, avatar, coach's booked cells |
-| `primary` | #16223A | #EEF1F6 | solid buttons, selected chips |
+| `inkAccent` | #FF9C6B | #FFAA80 | orange words on the hero ("83 分鐘後") |
+| `primary` | #16223A | #2E4066 | solid buttons, selected chips (white text) |
 | `accent` | #FF6A2B | #FF7A3D | the one accent: start-line block, main call to action, "my class" |
 | `onAccent` | #16223A | #16223A | text on orange (never white: fails contrast) |
 | `accentText` | #B03A0A | #FF9C6B | orange-coloured text (counts, today, pending) |
@@ -38,8 +40,10 @@ canvas.
 Every text/background pair is 4.5:1 or better in both themes.
 
 **Rules**
-- Orange is for at most one call to action per screen, plus "mine" and
-  "waiting on you" markers. Never decorative fills elsewhere.
+- Orange is for at most one call to action per screen, plus "mine",
+  "waiting on you" (the count pill and the request card's edge) and "how
+  soon" on the hero. Never decorative: list rows end in a grey chevron, not
+  an orange word.
 - Colour is never the only cue: every status has an icon or a word too.
 
 ## Type
@@ -48,28 +52,35 @@ Every text/background pair is 4.5:1 or better in both themes.
   on iOS). A compact phone scale: caption 11, label 13, body 15/22, title
   17/24, screen title 22/28 weight 800. Sizes grow with the phone's font-size
   setting.
-- Numerals (times, dates, counts): **Barlow Condensed italic** (`num.*`
-  tokens): hero 48, sheet 38, list 18, "到 20:00" 16, grid 14. 800 for big
-  times, 700 for the rest. This is the brand's voice; don't use it for words.
+- Numerals: **one big number per screen** in Barlow Condensed 800 italic
+  (`num.hero` 60, `num.big` 38 in sheets and detail, `num.week` in the grid
+  header). Every other number is the system font with tabular figures
+  (`num.row` 15 bold, `num.small` 13). "到 19:00" (`num.until`) is 17
+  regular on the big number's baseline. The italic face is the brand's
+  voice; used everywhere it stops being special.
+- At most three text sizes and two weights per screen besides the big
+  number.
 - No dashes in visible strings: time ranges read "19:00 到 20:00" / "19:00 to
   20:00" (`span()` in `lib/time.ts`).
 
 ## Layout and shape
 
-- 8pt grid (`space`), 20px side margins on phones (16 + 4).
+- 8pt grid (`space`), 20px side margins on phones and in sheets.
 - Radius: 8 grid cells and small pills, 12 buttons and inputs, 14 to 16
   cards, 20 sheet top corners.
 - Lists are rows separated by hairlines (`ListRow`), not stacks of cards.
-  Cards are only for the hero and grouped forms in settings.
+  White cards only group: the hero, the request card, settings groups.
 - Touch targets are at least 48 high. Known exception: week grid cells are
   about 42 wide on a 390 wide phone (7 days must fit).
 
 ## Signature element
 
-`Hero`: a navy card with a slanted orange block on the right and the next
-class's start time in huge Barlow italic ("19:00 到 20:00"). It appears once,
-at the top of Today. The booking sheet and the booking detail reuse the big
-time (with an orange left rule in the sheet), but never the full hero.
+`Hero`, the start line: a navy card with a slanted orange stripe near its
+left edge, "下一堂課" and "83 分鐘後" (orange) on top, the start time in huge
+Barlow italic with "到 19:00" beside it, then the name and the place. A
+status other than booked is one orange line under the place. It appears
+once, at the top of Today. The booking sheet and the booking detail reuse
+the big time, never the stripe or the card.
 
 ## Navigation
 
@@ -83,20 +94,34 @@ time (with an orange left rule in the sheet), but never the full hero.
 
 ## Screens
 
-- **Today:** date line + 今日 + avatar; hero for the next class; "需要您處理"
-  with the answer buttons inline (no for outline on the left, yes in navy on
-  the right); "今天還有" hairline list. Students get a sticky orange
-  "約下一堂" footer.
+- **Today:** date line + 今日 + avatar; hero for the next class; "等您回覆"
+  with a count pill, then one white request card per item: a 4 wide orange
+  edge, one sentence ("王小明想取消今天 19:00 的課"), the reason, and the
+  answers (保留這堂課 outlined left, 同意取消 navy right). Then "今天還有" and
+  "之後的課" hairline lists; the notification card comes last. Students get
+  a sticky orange "約下一堂" footer.
 - **Schedule (課表 / 約課):** week arrows around "11/23 到 11/29", Barlow
   dates, today's column in `accentText`. Cells:
   - student: available = white with navy outline and "可約"; mine = orange
     with a navy check; unavailable = muted grey.
   - coach: open = white dashed; booked = navy with the student's name;
     waiting = soft orange with an hourglass; closed = grey with a block icon.
-- **Booking sheet:** "預約這堂課？", day, big time with orange rule, location
-  row, 取消 (1/3) and 預約 in orange (2/3).
-- **Booking detail:** status pill, day, big time, person and place rows;
-  actions in the bottom footer, cancel in solid red.
+- **Booking list (student, default):** a 清單 / 週曆 segmented control; the
+  place once at the top when every slot shares it; days as headers; rows
+  "20:00 到 21:00" with a grey chevron.
+- **Booking sheet:** "預約這堂課？", day, big time, place row, the rules in
+  words ("開課前 24 小時內取消，需要教練同意。", and "教練確認後才算預約成功。"
+  when approval is on), 先不要 (1/3) and 預約這堂課 in orange (2/3).
+- **Booking detail:** status pill, day, big time, labelled info rows (grey
+  label over the value: 教練 / 學生, 地點, 時間長度); actions in the footer.
+  Cancelling is an outlined red button that opens a sheet; the sheet's
+  solid red button says what it does ("送出取消申請" when the coach must
+  agree).
+- **Settings:** grouped white cards of rows (CUBE style): 帳號 (名字, 語言,
+  通知), 開課設定 (每週固定時段, 學生看到的稱呼, 預約需要我確認, 取消需要我同意,
+  開放預約), 每月上課統計, 支援與隱私; label left, value right, chevron when it
+  opens something. Text values are edited in a sheet with one save;
+  switches save at once. Sign out and delete account at the bottom.
 
 ## States
 
@@ -121,7 +146,7 @@ nothing makes you wait. All motion lives in `app/src/components/motion.tsx`.
   selected tab icon hops and its orange dash grows in; skeletons breathe.
 - **Sheets:** the dimmed backdrop only fades in and out; the panel slides up
   on its own (and back down on close, before the sheet unmounts).
-- **Hero:** the orange start line sweeps in from the right, then the time
+- **Hero:** the orange start line sweeps in from the left, then the time
   rises into place.
 - **Logo:** on a cold start the native splash hands over to a navy intro where
   the two white bars dash in and the orange bar lands last with a small

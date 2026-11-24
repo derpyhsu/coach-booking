@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import { haptic } from '@/components/motion';
-import { useState } from 'react';
+import React, { useState } from 'react';
 
 import { StatusBadge } from '@/components/booking-card';
 import { Text, View } from 'react-native';
@@ -74,7 +74,7 @@ export default function BookingDetail() {
           <Button
             key={a}
             label={t(`action_${a}`)}
-            kind={a === 'cancel' ? 'danger' : a.startsWith('reject') ? 'secondary' : 'primary'}
+            kind={a === 'cancel' ? 'dangerOutline' : a.startsWith('reject') ? 'secondary' : 'primary'}
             busy={busy && sheet === null}
             onPress={() => onPress(a)}
           />
@@ -88,7 +88,7 @@ export default function BookingDetail() {
         <StatusBadge status={b.status} title={b.provider_title} />
         <Text style={[type.label, { color: p.sub, fontWeight: '700', marginTop: space.xs }]}>
           {dayLabel(b.start_at, weekdays, locale)}
-          {daysFromToday(b.start_at) === 0 ? `・${t('tabToday')}` : daysFromToday(b.start_at) === 1 ? `・${t('tomorrow')}` : ''}
+          {daysFromToday(b.start_at) === 0 ? `・${t('nextToday')}` : daysFromToday(b.start_at) === 1 ? `・${t('nextTomorrow')}` : ''}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
           <Text style={[num.hero, { color: p.text }]}>{hhmm(b.start_at)}</Text>
@@ -96,18 +96,11 @@ export default function BookingDetail() {
         </View>
       </View>
       <View>
-        <ListRow>
-          <Icon name={{ ios: 'person', android: 'person', web: 'person' }} color={p.sub} />
-          <Body>{other}</Body>
-        </ListRow>
-        {b.location ? (
-          <ListRow>
-            <Icon name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} color={p.sub} />
-            <Body>{b.location}</Body>
-          </ListRow>
-        ) : null}
+        <InfoRow icon={{ ios: 'person', android: 'person', web: 'person' }} label={me.role === 'provider' ? t('detailStudent') : t('detailCoach')} value={other} />
+        {b.location ? <InfoRow icon={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} label={t('detailPlace')} value={b.location} /> : null}
+        <InfoRow icon={{ ios: 'clock', android: 'schedule', web: 'schedule' }} label={t('detailLength')} value={t('minutesN', { n: Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60000) })} last />
       </View>
-      {b.cancel_reason ? <Body sub>{t('cancelReason', { reason: b.cancel_reason })}</Body> : null}
+      {b.cancel_reason ? <Notice tone="warn">{t('cancelReason', { reason: b.cancel_reason })}</Notice> : null}
 
       <Sheet visible={sheet !== null} onClose={() => setSheet(null)}>
         <Title>{t('action_cancel')}</Title>
@@ -122,9 +115,23 @@ export default function BookingDetail() {
           multiline
         />
         <ErrorText>{error ? errorText(error) : null}</ErrorText>
-        <Button label={t('action_cancel')} kind="danger" busy={busy} disabled={reasonNeeded && !reason.trim()} onPress={() => doAction('cancel')} />
+        <Button label={me.role === 'client' && b.is_late_cancel && b.status === 'booked' ? t('sendCancelRequest') : t('action_cancel')} kind="danger" busy={busy} disabled={reasonNeeded && !reason.trim()} onPress={() => doAction('cancel')} />
         <Button label={t('back')} kind="secondary" onPress={() => setSheet(null)} />
       </Sheet>
     </Screen>
+  );
+}
+
+/** A labelled fact: small grey label over the value, icon on the left. */
+function InfoRow({ icon, label, value, last }: { icon: React.ComponentProps<typeof Icon>['name']; label: string; value: string; last?: boolean }) {
+  const p = usePalette();
+  return (
+    <ListRow last={last}>
+      <Icon name={icon} color={p.sub} />
+      <View style={{ flex: 1 }}>
+        <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{label}</Text>
+        <Text style={[type.bodyStrong, { color: p.text }]}>{value}</Text>
+      </View>
+    </ListRow>
   );
 }

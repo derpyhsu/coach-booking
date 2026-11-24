@@ -3,3 +3,7 @@ node_modules/
 *.env
 .env*
 dist/
+
+# reference app screenshots (store listings; not ours to redistribute)
+design/references/*.jpg
+design/references/*.png

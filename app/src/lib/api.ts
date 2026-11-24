@@ -72,7 +72,7 @@ export type Slot = {
   mine?: boolean;
 };
 
-export type Pairing = { id: number; user_id: number; display_name: string };
+export type Pairing = { id: number; user_id: number; display_name: string; cancel_cutoff_hours?: number; require_approval?: boolean };
 export type InviteOwner = { user_id: number; display_name: string; role: Role };
 
 export type ProviderSettings = {

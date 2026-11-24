@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useColorScheme, View } from 'react-native';
 
 import { Intro } from '@/components/motion';
+import { darkPalette, lightPalette } from '@/components/kit';
 
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { usePushWiring } from '@/lib/push';
@@ -15,7 +16,7 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const scheme = useColorScheme();
   return (
-    <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={navTheme(scheme === 'dark')}>
       <I18nProvider>
         <SessionProvider>
           <Routes />
@@ -45,7 +46,7 @@ function Routes() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Stack screenOptions={{ headerBackTitle: t('back') }}>
+    <Stack screenOptions={{ headerBackTitle: t('back'), headerShadowVisible: false, headerTitleStyle: { fontWeight: '700' } }}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
       </Stack.Protected>
@@ -67,4 +68,11 @@ function Routes() {
       {intro ? <Intro onFinish={() => setIntro(false)} /> : null}
     </View>
   );
+}
+
+/** Stack headers in our own colours (the default dark header is #121212, off-system). */
+function navTheme(dark: boolean) {
+  const base = dark ? DarkTheme : DefaultTheme;
+  const p = dark ? darkPalette : lightPalette;
+  return { ...base, colors: { ...base.colors, background: p.bg, card: p.bg, text: p.text, border: p.border, primary: p.text } };
 }

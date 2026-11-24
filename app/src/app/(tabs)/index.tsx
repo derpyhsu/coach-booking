@@ -88,20 +88,19 @@ export default function TodayScreen() {
 
       {next ? (
         <Hero
-          eyebrow={nextLabel(next, t, (iso) => dayLabel(iso, weekdays, locale))}
+          eyebrow={t('nextClass')}
+          aside={nextLabel(next, t, (iso) => dayLabel(iso, weekdays, locale))}
           time={hhmm(next.start_at)}
           until={hhmm(next.end_at)}
           title={other(next)}
-          sub={[daysFromToday(next.start_at) > 0 ? dayLabel(next.start_at, weekdays, locale) : '', next.location].filter(Boolean).join('・')}
-          badge={t(`status_${next.status}`, { title: titleOf(next.provider_title) })}
+          sub={next.location ?? undefined}
+          note={next.status === 'booked' ? undefined : t(`status_${next.status}`, { title: titleOf(next.provider_title) })}
           label={`${t('nextClass')} ${hhmm(next.start_at)} ${other(next)}`}
           onPress={() => router.push({ pathname: '/booking/[id]', params: { id: String(next.id) } })}
         />
       ) : (
         <Body sub>{t('noNextClass')}</Body>
       )}
-
-      <PushPrompt />
 
       {today.action_needed.length > 0 && (
         <Animated.View entering={enterFade} layout={layout}>
@@ -114,7 +113,7 @@ export default function TodayScreen() {
 
       {rest.length > 0 && (
         <Animated.View layout={layout}>
-          <Section title={t('todayMore')} aside={t('totalCount', { n: today.today.length })} />
+          <Section title={t('todayMore')} />
           <View style={{ marginTop: space.xs }}>
             {rest.map((b, i) => (
               <BookingRow key={b.id} index={i + 2} b={b} last={i === rest.length - 1} />
@@ -133,6 +132,9 @@ export default function TodayScreen() {
           </View>
         </Animated.View>
       )}
+
+      {/* asking for notifications matters, but less than the next class or a waiting answer */}
+      <PushPrompt />
     </Screen>
   );
 }
@@ -146,14 +148,14 @@ function longDate(date: string, weekdays: string[], t: T) {
   return t('dateLong', { m, d, w });
 }
 
-/** How far away the next class is, in the words people use. */
+/** How far away the next class is, in the words people use ("83 分鐘後"). */
 function nextLabel(b: Booking, t: T, day: (iso: string) => string) {
   const days = daysFromToday(b.start_at);
   if (days === 0) {
     const mins = Math.round((Date.parse(b.start_at) - Date.now()) / 60000);
     if (mins <= 0) return t('nextNow');
     if (mins <= 90) return t('nextIn', { n: mins });
-    return t('nextToday');
+    return t('nextInHours', { n: Math.round(mins / 60) });
   }
   if (days === 1) return t('nextTomorrow');
   return t('nextOn', { day: day(b.start_at) });

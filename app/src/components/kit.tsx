@@ -55,13 +55,15 @@ export const type = {
 export const NUM_FONT = 'BarlowCondensed_800ExtraBold_Italic';
 export const NUM_FONT_BOLD = 'BarlowCondensed_700Bold_Italic';
 export const num = {
-  hero: { fontFamily: NUM_FONT, fontSize: 48, lineHeight: 50 },
+  hero: { fontFamily: NUM_FONT, fontSize: 60, lineHeight: 64 },
   big: { fontFamily: NUM_FONT, fontSize: 38, lineHeight: 40 },
   week: { fontFamily: NUM_FONT, fontSize: 20, lineHeight: 24 },
-  row: { fontFamily: NUM_FONT_BOLD, fontSize: 18, lineHeight: 22 },
-  /** "到 20:00" next to a big time */
-  until: { fontFamily: NUM_FONT_BOLD, fontSize: 16, lineHeight: 20 },
-  small: { fontFamily: NUM_FONT_BOLD, fontSize: 14, lineHeight: 18 },
+  // Below this line: plain tabular figures in the system font. The italic
+  // display face is kept for one big number per screen so it stays special.
+  row: { fontSize: 15, lineHeight: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  /** "到 20:00" next to a big time: regular words on the big time's baseline */
+  until: { fontSize: 17, lineHeight: 24, fontWeight: '400', fontVariant: ['tabular-nums'] },
+  small: { fontSize: 13, lineHeight: 18, fontWeight: '500', fontVariant: ['tabular-nums'] },
 } as const;
 
 // Direction B "起跑線": deep navy with one orange accent. Orange always
@@ -70,6 +72,8 @@ export const num = {
 const light = {
   bg: '#F3F5F9',
   card: '#FFFFFF',
+  /** a surface lifted above card or muted (the picked segment) */
+  raised: '#FFFFFF',
   text: '#10172A',
   sub: '#586274',
   border: '#E3E7EE',
@@ -82,6 +86,8 @@ const light = {
   ink: '#16223A',
   onInk: '#FFFFFF',
   inkSub: '#AEB8CC',
+  /** orange words on the ink hero card */
+  inkAccent: '#FF9C6B',
   accent: '#FF6A2B',
   onAccent: '#16223A',
   accentText: '#B03A0A',
@@ -100,16 +106,19 @@ const light = {
 const dark: typeof light = {
   bg: '#0C1220',
   card: '#161E30',
+  raised: '#36425C',
   text: '#EEF1F6',
   sub: '#A3ADBF',
   border: '#252F45',
   outline: '#36425C',
-  primary: '#EEF1F6',
-  onPrimary: '#10172A',
+  // a lifted navy, not near-white: white buttons were the loudest thing on a dark screen
+  primary: '#2E4066',
+  onPrimary: '#FFFFFF',
   primarySoft: '#252F45',
   ink: '#1C2A4A',
   onInk: '#FFFFFF',
   inkSub: '#B4BED2',
+  inkAccent: '#FFAA80',
   accent: '#FF7A3D',
   onAccent: '#16223A',
   accentText: '#FF9C6B',
@@ -125,6 +134,8 @@ const dark: typeof light = {
   ok: '#6FD39A',
 };
 export type Palette = typeof light;
+export const lightPalette = light;
+export const darkPalette = dark;
 
 export function usePalette(): Palette {
   return useColorScheme() === 'dark' ? dark : light;
@@ -223,6 +234,58 @@ export function Card({
     <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.98}>
       {inner}
     </PressableScale>
+  );
+}
+
+/**
+ * Settings, the way phones do them: a white group of hairline rows, each a
+ * label on the left and its current value on the right. Tapping opens the
+ * one thing that changes it (a sheet or a pushed screen).
+ */
+export function SettingsGroup({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      {title ? <Heading>{title}</Heading> : null}
+      <Card style={{ paddingVertical: 0, gap: 0 }}>{children}</Card>
+    </View>
+  );
+}
+
+export function SettingRow({ label, value, onPress, right, last, tone }: { label: string; value?: string; onPress?: () => void; right?: ReactNode; last?: boolean; tone?: 'accent' }) {
+  const p = usePalette();
+  return (
+    <ListRow last={last} onPress={onPress} label={value ? `${label} ${value}` : label}>
+      <Text style={[type.body, { color: p.text, flex: 1 }]}>{label}</Text>
+      {value ? (
+        <Text numberOfLines={1} style={[type.body, { color: tone === 'accent' ? p.accentText : p.sub, fontWeight: tone ? '700' : '400', flexShrink: 1, textAlign: 'right' }]}>
+          {value}
+        </Text>
+      ) : null}
+      {right}
+      {onPress ? <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={20} /> : null}
+    </ListRow>
+  );
+}
+
+/** Two or three views of the same thing, one track with the picked one raised. */
+export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const p = usePalette();
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: p.muted, borderRadius: radius.md, padding: space.xs, alignSelf: 'flex-start' }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <PressableScale
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => (haptic.select(), onChange(o.value))}
+            style={{ minHeight: TOUCH - 8, minWidth: 72, paddingHorizontal: space.md, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? p.raised : 'transparent' }}>
+            <Text style={[type.label, { color: on ? p.text : p.sub, fontWeight: on ? '700' : '500' }]}>{o.label}</Text>
+          </PressableScale>
+        );
+      })}
+    </View>
   );
 }
 
@@ -583,8 +646,8 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
 }
 
 const styles = StyleSheet.create({
-  screenBody: { padding: space.md, gap: space.md - 4, paddingBottom: space.xxl, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  footer: { paddingHorizontal: space.md, paddingTop: space.sm + 4, paddingBottom: space.md, gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  screenBody: { paddingHorizontal: space.md + 4, paddingVertical: space.md, gap: space.md - 4, paddingBottom: space.xxl, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  footer: { paddingHorizontal: space.md + 4, paddingTop: space.sm + 4, paddingBottom: space.md, gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   card: { borderWidth: 0, borderRadius: 14, padding: space.md, gap: space.xs + 2 },
   button: {
     minHeight: TOUCH,
@@ -608,7 +671,7 @@ const styles = StyleSheet.create({
   },
   backdrop: { backgroundColor: 'rgba(16,23,42,0.45)' },
   sheet: {
-    padding: space.lg,
+    padding: space.md + 4,
     paddingTop: space.sm + 4,
     paddingBottom: space.xl,
     gap: space.md - 4,
@@ -654,11 +717,15 @@ export function ScreenHeader({ title, eyebrow }: { title: string; eyebrow?: stri
 export function Section({ title, count, aside }: { title: string; count?: number; aside?: string }) {
   const p = usePalette();
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.sm }}>
+    <View style={{ flexDirection: 'row', justifyContent: count !== undefined ? 'flex-start' : 'space-between', gap: space.sm, alignItems: 'center', marginTop: space.sm }}>
       <Text accessibilityRole="header" style={[type.label, { color: p.text, fontWeight: '700' }]}>
         {title}
       </Text>
-      {count !== undefined ? <Rolling value={String(count)} style={[num.until, { color: p.accentText }]} /> : null}
+      {count !== undefined ? (
+        <View style={{ backgroundColor: p.accentSoft, borderRadius: radius.pill, paddingHorizontal: space.sm, minWidth: 24, alignItems: 'center' }}>
+          <Rolling value={String(count)} style={[num.small, { color: p.accentText, fontWeight: '700' }]} />
+        </View>
+      ) : null}
       {aside ? <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{aside}</Text> : null}
     </View>
   );
@@ -700,27 +767,31 @@ export function ListRow({
  */
 export function Hero({
   eyebrow,
+  aside,
   time,
   until,
   title,
   sub,
-  badge,
+  note,
   onPress,
   label,
 }: {
   eyebrow: string;
+  /** how soon, top right in orange ("83 分鐘後") */
+  aside?: string;
   time: string;
   until?: string;
   title?: string;
   sub?: string;
-  badge?: string;
+  /** a status worth saying (not "booked", which is the normal case) */
+  note?: string;
   onPress?: () => void;
   label?: string;
 }) {
   const p = usePalette();
   const { t } = useI18n();
   // the orange start line sweeps in, then the time rises into place
-  const block = useSlideIn(160, 0, 420);
+  const block = useSlideIn(-60, 0, 420);
   const timeStyle = useSlideIn(-16, 120);
   return (
     <PressableScale
@@ -732,35 +803,28 @@ export function Hero({
       style={{
         backgroundColor: p.ink,
         borderRadius: radius.lg,
-        paddingHorizontal: space.md + 4,
+        paddingLeft: space.xxl + space.md,
+        paddingRight: space.md + 4,
         paddingTop: space.md + 2,
         paddingBottom: space.md + 4,
-        gap: space.sm + 2,
+        gap: space.xs,
         overflow: 'hidden',
       }}>
-      <Animated.View
-        pointerEvents="none"
-        style={[block, { position: 'absolute', right: -40, top: -40, bottom: -40, width: 150 }]}>
+      {/* the start line: the brand's one signature, once per screen */}
+      <Animated.View pointerEvents="none" style={[block, { position: 'absolute', left: space.lg + space.xs, top: 0, bottom: 0, width: space.sm + 2 }]}>
         <View style={{ flex: 1, backgroundColor: p.accent, transform: [{ skewX: '-14deg' }] }} />
       </Animated.View>
-      <Text style={[type.caption, { color: p.inkSub, fontWeight: '700', letterSpacing: 1 }]}>{eyebrow}</Text>
-      <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }, timeStyle]}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}>
+        <Text style={[type.label, { color: p.inkSub, fontWeight: '700' }]}>{eyebrow}</Text>
+        {aside ? <Text style={[type.label, { color: p.inkAccent, fontWeight: '700' }]}>{aside}</Text> : null}
+      </View>
+      <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }, timeStyle]}>
         <Rolling value={time} style={[num.hero, { color: p.onInk }]} />
         {until ? <Text style={[num.until, { color: p.inkSub }]}>{t('until', { time: until })}</Text> : null}
       </Animated.View>
-      {title || badge ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
-          <View style={{ flex: 1 }}>
-            {title ? <Text style={[type.title, { color: p.onInk }]}>{title}</Text> : null}
-            {sub ? <Text style={[type.label, { color: p.inkSub, fontWeight: '400' }]}>{sub}</Text> : null}
-          </View>
-          {badge ? (
-            <Text style={[type.label, { color: '#16223A', backgroundColor: '#FFFFFF', fontWeight: '700', borderRadius: radius.pill, paddingHorizontal: space.md - 4, paddingVertical: space.sm, overflow: 'hidden' }]}>
-              {badge}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
+      {title ? <Text style={[type.title, { color: p.onInk }]}>{title}</Text> : null}
+      {sub ? <Text style={[type.label, { color: p.inkSub, fontWeight: '400' }]}>{sub}</Text> : null}
+      {note ? <Text style={[type.label, { color: p.inkAccent, fontWeight: '700', marginTop: space.xs }]}>{note}</Text> : null}
     </PressableScale>
   );
 }
