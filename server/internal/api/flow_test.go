@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 
 	"github.com/derpyhsu/coach-booking/server/internal/auth"
+	"github.com/derpyhsu/coach-booking/server/internal/push"
 	"github.com/derpyhsu/coach-booking/server/migrations"
 )
 
@@ -237,5 +239,90 @@ func TestRequireApprovalExpires(t *testing.T) {
 	b = amy.do("GET", fmt.Sprintf("/v1/bookings/%d", int64(b["id"].(float64))), nil, 200)
 	if b["status"] != "cancelled" {
 		t.Fatalf("status after timeout = %v", b["status"])
+	}
+}
+
+type fakePush struct {
+	sent []push.Message
+	fail error
+	gone map[string]bool
+}
+
+func (f *fakePush) Send(_ context.Context, msgs []push.Message) ([]push.Result, error) {
+	if f.fail != nil {
+		return nil, f.fail
+	}
+	out := make([]push.Result, len(msgs))
+	for i, m := range msgs {
+		if f.gone[m.To] {
+			out[i] = push.Result{DeviceGone: true}
+			continue
+		}
+		f.sent = append(f.sent, m)
+		out[i] = push.Result{OK: true}
+	}
+	return out, nil
+}
+
+func TestPushDelivery(t *testing.T) {
+	s, ts, _ := setup(t)
+	fp := &fakePush{gone: map[string]bool{"ExponentPushToken[old]": true}}
+	s.Push = fp
+	coach := signup(t, ts.URL, "c1", "陳教練", "provider")
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	amy.do("PATCH", "/v1/me", map[string]string{"locale": "en"}, 200)
+	coach.do("PUT", "/v1/me/devices", map[string]string{"expo_token": "ExponentPushToken[coach]", "platform": "android"}, 204)
+	coach.do("PUT", "/v1/me/devices", map[string]string{"expo_token": "ExponentPushToken[old]", "platform": "ios"}, 204)
+	amy.do("PUT", "/v1/me/devices", map[string]string{"expo_token": "ExponentPushToken[amy]", "platform": "android"}, 204)
+	amy.do("PUT", "/v1/me/devices", map[string]string{"expo_token": "nope", "platform": "android"}, 400)
+
+	code := coach.do("GET", "/v1/me/invite", nil, 200)["code"].(string)
+	amy.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
+	coach.do("POST", "/v1/provider/templates", map[string]any{"weekday": 3, "start_time": "19:00", "end_time": "20:00"}, 201)
+	var slots []slotView
+	amy.doInto("GET", "/v1/providers/1/slots", nil, 200, &slots)
+
+	// Expo down: nothing sent, retried later
+	fp.fail = fmt.Errorf("network down")
+	b := amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": slots[0].ID}, 201)
+	if err := s.DeliverOutbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.sent) != 0 {
+		t.Fatalf("sent while failing: %v", fp.sent)
+	}
+	var attempts int
+	_ = s.DB.QueryRow(`SELECT attempts FROM outbox WHERE id = 1`).Scan(&attempts)
+	if attempts != 1 {
+		t.Fatalf("attempts = %d, want 1", attempts)
+	}
+	_, _ = s.DB.Exec(`UPDATE outbox SET run_after = '2000-01-01'`) // skip the backoff wait
+
+	fp.fail = nil
+	coach.do("POST", fmt.Sprintf("/v1/bookings/%d/cancel", int64(b["id"].(float64))), map[string]string{"reason": "生病"}, 200)
+	if err := s.DeliverOutbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.sent) != 2 {
+		t.Fatalf("sent = %+v, want 2", fp.sent)
+	}
+	if m := fp.sent[0]; m.To != "ExponentPushToken[coach]" || m.Title != "新的預約" || m.Body != "Amy 預約了 11/25（三）19:00 的課。" {
+		t.Fatalf("coach push = %+v", m)
+	}
+	if m := fp.sent[1]; m.To != "ExponentPushToken[amy]" || m.Body != "陳教練 cancelled your class on Wed 11/25 19:00. Reason: 生病." {
+		t.Fatalf("client push = %+v", m)
+	}
+	var n int
+	_ = s.DB.QueryRow(`SELECT COUNT(*) FROM device_tokens WHERE expo_token = 'ExponentPushToken[old]'`).Scan(&n)
+	if n != 0 {
+		t.Fatal("dead token not removed")
+	}
+	_ = s.DB.QueryRow(`SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d outbox rows still pending", n)
+	}
+	// nothing new: nothing sent again
+	if err := s.DeliverOutbox(t.Context()); err != nil || len(fp.sent) != 2 {
+		t.Fatalf("redelivery: %v %d", err, len(fp.sent))
 	}
 }

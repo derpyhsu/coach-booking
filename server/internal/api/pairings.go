@@ -249,7 +249,7 @@ func (s *Server) endPairing(w http.ResponseWriter, r *http.Request) {
 	if me == providerID {
 		other = clientID
 	}
-	if err := enqueue(ctx, tx, other, "pairing.ended", map[string]any{"by": me, "cancelled_bookings": len(list)}); err != nil {
+	if err := s.enqueue(ctx, tx, other, "pairing.ended", map[string]any{"by": me, "cancelled_bookings": len(list)}); err != nil {
 		internal(w, err)
 		return
 	}

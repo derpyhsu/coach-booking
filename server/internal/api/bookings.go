@@ -19,9 +19,9 @@ import (
 const approvalTimeout = 24 * time.Hour
 
 // enqueue writes a notification for the background sender (same transaction as the change).
-func enqueue(ctx context.Context, tx *sql.Tx, recipient int64, key string, payload map[string]any) error {
+func (s *Server) enqueue(ctx context.Context, tx *sql.Tx, recipient int64, key string, payload map[string]any) error {
 	b, _ := json.Marshal(payload)
-	_, err := tx.ExecContext(ctx, `INSERT INTO outbox (kind, recipient_user_id, template_key, payload) VALUES ('push', ?, ?, ?)`, recipient, key, b)
+	_, err := tx.ExecContext(ctx, `INSERT INTO outbox (kind, recipient_user_id, template_key, payload, run_after) VALUES ('push', ?, ?, ?, ?)`, recipient, key, b, s.now())
 	return err
 }
 
@@ -93,7 +93,7 @@ func (s *Server) createBooking(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	if err := enqueue(ctx, tx, providerID, key, map[string]any{"booking_id": bid}); err != nil {
+	if err := s.enqueue(ctx, tx, providerID, key, map[string]any{"booking_id": bid}); err != nil {
 		internal(w, err)
 		return
 	}
@@ -224,7 +224,7 @@ func (s *Server) transition(ctx context.Context, id int64, actorID *int64, actio
 			to = providerID
 		}
 		key := "booking." + string(action) + "." + string(t.To)
-		if err := enqueue(ctx, tx, to, key, map[string]any{"booking_id": id, "reason": reason}); err != nil {
+		if err := s.enqueue(ctx, tx, to, key, map[string]any{"booking_id": id, "reason": reason}); err != nil {
 			return err
 		}
 	}

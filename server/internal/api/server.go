@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/derpyhsu/coach-booking/server/internal/auth"
+	"github.com/derpyhsu/coach-booking/server/internal/push"
 )
 
 type Server struct {
@@ -22,6 +23,7 @@ type Server struct {
 	Tokens    auth.Tokens
 	Verifiers map[string]auth.Verifier // "google", "line", "dev"
 	Now       func() time.Time
+	Push      push.Sender // nil: notifications stay queued
 }
 
 func (s *Server) now() time.Time {
@@ -45,6 +47,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/me", s.getMe)
 			r.Patch("/me", s.patchMe)
 			r.Post("/me/onboarding", s.onboarding)
+			r.Put("/me/devices", s.putDevice)
+			r.Delete("/me/devices", s.deleteDevice)
 			r.Get("/me/invite", s.getInvite)
 			r.Post("/me/invite/reset", s.resetInvite)
 			r.Get("/invites/{code}", s.lookupInvite)
