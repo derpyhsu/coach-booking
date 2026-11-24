@@ -85,6 +85,8 @@ export type Today = {
   action_needed: Booking[];
   today: Booking[];
   next: Booking | null;
+  /** the next few classes after today */
+  upcoming: Booking[];
 };
 
 export type MonthCount = { month: string; count: number };

@@ -193,7 +193,20 @@ func TestBookingFlow(t *testing.T) {
 	}
 
 	// loser books the freed slot, class time passes, job completes it
-	loser.do("POST", "/v1/bookings", map[string]int64{"slot_id": first.ID}, 201)
+	lb := loser.do("POST", "/v1/bookings", map[string]int64{"slot_id": first.ID}, 201)
+	// Today: the new booking is the next class, and sits in "upcoming" unless it's today
+	loser.doInto("GET", "/v1/today", nil, 200, &today)
+	nextB, _ := today["next"].(map[string]any)
+	if nextB == nil || nextB["id"] != lb["id"] {
+		t.Fatalf("next = %v, want booking %v", today["next"], lb["id"])
+	}
+	up, ok := today["upcoming"].([]any)
+	if !ok {
+		t.Fatalf("upcoming missing: %v", today["upcoming"])
+	}
+	if len(today["today"].([]any))+len(up) != 1 {
+		t.Fatalf("today %d + upcoming %d, want the one booking once", len(today["today"].([]any)), len(up))
+	}
 	*now = first.StartAt.Add(time.Minute)
 	if err := s.RunJobs(t.Context()); err != nil {
 		t.Fatal(err)

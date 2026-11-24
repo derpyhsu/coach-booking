@@ -78,6 +78,7 @@ export default function TodayScreen() {
 
   const next = today.next;
   const rest = today.today.filter((b) => b.id !== next?.id);
+  const later = (today.upcoming ?? []).filter((b) => b.id !== next?.id);
   const other = (b: Booking) => (me.role === 'provider' ? b.client_name : b.provider_name);
 
   return (
@@ -114,6 +115,17 @@ export default function TodayScreen() {
           <View style={{ marginTop: space.xs }}>
             {rest.map((b, i) => (
               <BookingRow key={b.id} index={i + 2} b={b} last={i === rest.length - 1} />
+            ))}
+          </View>
+        </Animated.View>
+      )}
+
+      {later.length > 0 && (
+        <Animated.View layout={layout}>
+          <Section title={t('laterClasses')} />
+          <View style={{ marginTop: space.xs }}>
+            {later.map((b, i) => (
+              <BookingRow key={b.id} index={i + 3} b={b} showDay last={i === later.length - 1} />
             ))}
           </View>
         </Animated.View>

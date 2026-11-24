@@ -334,6 +334,9 @@ func (s *Server) listBookings(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /v1/today — the home screen.
+// upcomingLimit caps the "coming up" list on the Today screen.
+const upcomingLimit = 5
+
 func (s *Server) today(w http.ResponseWriter, r *http.Request) {
 	me := userID(r)
 	ctx := r.Context()
@@ -356,13 +359,21 @@ func (s *Server) today(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	// the next class that hasn't started yet (today or later), then a short
+	// look ahead at the days after today
 	next, err := s.scanBookings(ctx, me, `WHERE (b.provider_id = ? OR b.client_id = ?) AND b.start_at >= ?
-		AND b.status IN ('pending_approval','booked','cancel_requested') ORDER BY b.start_at LIMIT 1`, me, me, dayEnd)
+		AND b.status IN ('pending_approval','booked','cancel_requested') ORDER BY b.start_at LIMIT 1`, me, me, now)
 	if err != nil {
 		internal(w, err)
 		return
 	}
-	resp := map[string]any{"date": local.Format("2006-01-02"), "action_needed": pending, "today": todays, "next": nil}
+	upcoming, err := s.scanBookings(ctx, me, `WHERE (b.provider_id = ? OR b.client_id = ?) AND b.start_at >= ?
+		AND b.status IN ('pending_approval','booked','cancel_requested') ORDER BY b.start_at LIMIT ?`, me, me, dayEnd, upcomingLimit)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	resp := map[string]any{"date": local.Format("2006-01-02"), "action_needed": pending, "today": todays, "next": nil, "upcoming": upcoming}
 	if len(next) > 0 {
 		resp["next"] = next[0]
 	}
