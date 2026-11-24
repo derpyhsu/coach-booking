@@ -13,8 +13,18 @@
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d   # 啟動 MySQL
-cd server && go run ./cmd/api                      # 啟動 API（自動建立資料表）
+cd server && JWT_SECRET=<至少32字元> DEV_AUTH=1 go run ./cmd/api   # 啟動 API（自動建立資料表）
 curl localhost:8080/v1/health                      # {"status":"ok"}
 ```
 
 測試：`cd server && go test ./...`
+
+### 環境變數
+
+| 名稱 | 說明 |
+|---|---|
+| `DATABASE_DSN` | MySQL 連線字串（預設連本機 docker） |
+| `JWT_SECRET` | 簽發登入 token 的密鑰，至少 32 字元（必填） |
+| `GOOGLE_CLIENT_IDS` | Google 登入的 OAuth client ID，逗號分隔 |
+| `LINE_CHANNEL_ID` | LINE Login channel ID |
+| `DEV_AUTH=1` | 開發用假登入：`POST /v1/auth/dev {"id_token":"dev:<id>:<名字>"}`，正式環境不可開 |

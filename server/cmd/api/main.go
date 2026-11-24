@@ -4,22 +4,22 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/golang-migrate/migrate/v4"
 	migratemysql "github.com/golang-migrate/migrate/v4/database/mysql"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 
+	apipkg "github.com/derpyhsu/coach-booking/server/internal/api"
+	"github.com/derpyhsu/coach-booking/server/internal/auth"
 	"github.com/derpyhsu/coach-booking/server/migrations"
 )
 
@@ -38,7 +38,23 @@ func main() {
 		log.Fatalf("migrate: %v", err)
 	}
 
-	srv := &http.Server{Addr: addr, Handler: router(db), ReadHeaderTimeout: 10 * time.Second}
+	secret, err := auth.MustSecret(env("JWT_SECRET", ""))
+	if err != nil {
+		log.Fatal(err)
+	}
+	verifiers := map[string]auth.Verifier{}
+	if ids := env("GOOGLE_CLIENT_IDS", ""); ids != "" {
+		verifiers["google"] = auth.Google{ClientIDs: strings.Split(ids, ",")}
+	}
+	if ch := env("LINE_CHANNEL_ID", ""); ch != "" {
+		verifiers["line"] = auth.LINE{ChannelID: ch}
+	}
+	if env("DEV_AUTH", "") == "1" {
+		log.Print("WARNING: dev sign-in enabled (DEV_AUTH=1) — never in production")
+		verifiers["dev"] = auth.Dev{}
+	}
+	api := &apipkg.Server{DB: db, Tokens: auth.Tokens{Secret: secret, AccessTTL: 15 * time.Minute}, Verifiers: verifiers}
+	srv := &http.Server{Addr: addr, Handler: api.Router(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		log.Printf("listening on %s", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -52,23 +68,6 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
-}
-
-func router(db *sql.DB) http.Handler {
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer)
-	r.Route("/v1", func(r chi.Router) {
-		r.Get("/health", func(w http.ResponseWriter, req *http.Request) {
-			ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
-			defer cancel()
-			status, code := "ok", http.StatusOK
-			if err := db.PingContext(ctx); err != nil {
-				status, code = "db unavailable", http.StatusServiceUnavailable
-			}
-			writeJSON(w, code, map[string]string{"status": status})
-		})
-	})
-	return r
 }
 
 func runMigrations(db *sql.DB) error {
@@ -99,12 +98,6 @@ func waitForDB(db *sql.DB, max time.Duration) error {
 		}
 		time.Sleep(time.Second)
 	}
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 func env(key, def string) string {

@@ -3,7 +3,7 @@
 CREATE TABLE users (
   id           BIGINT AUTO_INCREMENT PRIMARY KEY,
   display_name VARCHAR(50)  NOT NULL,
-  role         ENUM('provider','client') NOT NULL,
+  role         ENUM('provider','client') NULL,   -- NULL until onboarding
   locale       VARCHAR(10)  NOT NULL DEFAULT 'zh-TW',
   email        VARCHAR(255) NULL,
   created_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
