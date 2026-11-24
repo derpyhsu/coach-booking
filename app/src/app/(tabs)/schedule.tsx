@@ -2,11 +2,32 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { Body, Button, Chip, ErrorText, Loading, Notice, Row, Screen, Sheet, Title, useAction, usePalette, type Palette } from '@/components/kit';
+import {
+  Body,
+  Button,
+  Chip,
+  ErrorText,
+  Icon,
+  LoadError,
+  Notice,
+  Row,
+  Screen,
+  Sheet,
+  Skeleton,
+  StateView,
+  TOUCH,
+  Title,
+  radius,
+  space,
+  type,
+  useAction,
+  usePalette,
+  type Palette,
+} from '@/components/kit';
 import { api, type Booking, type Pairing, type Slot } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
-import { addDays, dayKey, dayLabel, hhmm, rangeLabel, taipei, weekStart } from '@/lib/time';
+import { addDays, dayKey, hhmm, rangeLabel, taipei, weekStart } from '@/lib/time';
 import { useLoad } from '@/lib/use-load';
 
 export default function ScheduleScreen() {
@@ -29,10 +50,18 @@ export default function ScheduleScreen() {
   return (
     <Screen>
       <Title>{t('tabSchedule')}</Title>
-      {pairings.loading && !pairings.data ? (
-        <Loading />
+      {pairings.error ? (
+        <LoadError error={pairings.error} onRetry={pairings.reload} />
+      ) : pairings.loading && !pairings.data ? (
+        <Skeleton rows={4} height={48} />
       ) : list.length === 0 ? (
-        <Body sub>{t('noCoaches')}</Body>
+        <StateView
+          kind="empty"
+          title={t('emptyClientTitle')}
+          message={t('emptyClientBody')}
+          action={t('emptyClientAction')}
+          onAction={() => router.navigate('/people')}
+        />
       ) : (
         <>
           {list.length > 1 && (
@@ -49,11 +78,16 @@ export default function ScheduleScreen() {
   );
 }
 
-type Cell = { kind: 'available' | 'mine' | 'unavailable' | 'open' | 'held' | 'booked' | 'closed' | 'past'; slot: Slot };
+type Kind = 'available' | 'mine' | 'unavailable' | 'open' | 'held' | 'booked' | 'closed' | 'past';
+type Cell = { kind: Kind; slot: Slot };
+
+const TIME_COL = 40;
+const GAP = space.xs;
 
 /**
  * A fixed week grid: days across, start times down. Cells never move or
- * disappear when booked; they only change colour.
+ * disappear when booked; they only change state, shown by colour AND a
+ * word or icon so it reads without colour too.
  */
 function WeekGrid({ providerId }: { providerId: number }) {
   const me = useMe();
@@ -72,6 +106,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
   const act = useAction();
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(from, i)), [from.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const todayKey = dayKey(new Date());
 
   const { times, cells } = useMemo(() => {
     const cells = new Map<string, Cell>();
@@ -80,7 +115,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
     for (const s of data ?? []) {
       const time = hhmm(s.start_at);
       timeSet.add(time);
-      let kind: Cell['kind'];
+      let kind: Kind;
       if (isProvider) {
         kind = Date.parse(s.start_at) <= now && s.status === 'open' ? 'past' : (s.status ?? 'closed');
       } else {
@@ -114,59 +149,96 @@ function WeekGrid({ providerId }: { providerId: number }) {
       await reload();
     });
 
-  const legend: [Cell['kind'], string][] = isProvider
-    ? [['open', t('legendOpen')], ['booked', t('legendBooked')], ['held', t('legendHeld')], ['closed', t('legendClosed')]]
-    : [['available', t('legendAvailable')], ['mine', t('legendMine')], ['unavailable', t('legendUnavailable')]];
+  const legend: Kind[] = isProvider ? ['open', 'booked', 'held', 'closed'] : ['available', 'mine', 'unavailable'];
+  const legendLabel: Record<Kind, string> = {
+    available: t('legendAvailable'),
+    mine: t('legendMine'),
+    unavailable: t('legendUnavailable'),
+    open: t('legendOpen'),
+    booked: t('legendBooked'),
+    held: t('legendHeld'),
+    closed: t('legendClosed'),
+    past: '',
+  };
+  const md = (d: Date) => {
+    const x = taipei(d);
+    return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`;
+  };
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: space.md - 4 }}>
       <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-        <Chip label={`‹ ${t('prevWeek')}`} onPress={() => setWeek((w) => Math.max(0, w - 1))} />
-        <Text style={{ color: p.text, fontWeight: '600' }}>
-          {dayLabel(days[0], weekdays, locale).replace(/[（(].*/, '')} – {dayLabel(days[6], weekdays, locale).replace(/[（(].*/, '')}
+        <WeekArrow dir="prev" label={t('prevWeek')} disabled={week === 0} onPress={() => setWeek((w) => Math.max(0, w - 1))} />
+        <Text style={[type.bodyStrong, { color: p.text, fontVariant: ['tabular-nums'] }]}>
+          {md(days[0])} – {md(days[6])}
         </Text>
-        <Chip label={`${t('nextWeek')} ›`} onPress={() => setWeek((w) => Math.min(8, w + 1))} />
+        <WeekArrow dir="next" label={t('nextWeek')} disabled={week >= 8} onPress={() => setWeek((w) => Math.min(8, w + 1))} />
       </Row>
       <Notice>{done}</Notice>
-      <ErrorText>{error ? errorText(error) : act.error && !selected ? errorText(act.error) : null}</ErrorText>
+      {act.error && !selected ? <ErrorText>{errorText(act.error)}</ErrorText> : null}
 
-      {loading && !data ? (
-        <Loading />
+      {error ? (
+        <LoadError error={error} onRetry={reload} />
+      ) : loading && !data ? (
+        <Skeleton rows={4} height={TOUCH} />
       ) : times.length === 0 ? (
-        <Body sub>{isProvider ? t('noSlotsProvider') : t('noSlots')}</Body>
+        isProvider ? (
+          <StateView
+            kind="empty"
+            title={t('emptyProviderTitle')}
+            message={t('emptyProviderBody')}
+            action={t('emptyProviderAction')}
+            onAction={() => router.navigate('/settings')}
+          />
+        ) : (
+          <StateView kind="empty" title={t('noSlots')} />
+        )
       ) : (
-        <View style={{ gap: 3 }}>
-          <View style={{ flexDirection: 'row', gap: 3 }}>
-            <View style={{ width: 44 }} />
+        <View style={{ gap: GAP }}>
+          <View style={{ flexDirection: 'row', gap: GAP }}>
+            <View style={{ width: TIME_COL }} />
             {days.map((d) => {
               const td = taipei(d);
+              const isToday = dayKey(d) === todayKey;
               return (
-                <View key={d.toISOString()} style={{ flex: 1, alignItems: 'center' }}>
-                  <Text style={{ color: p.sub, fontSize: 12 }}>{weekdays[td.getUTCDay()]}</Text>
-                  <Text style={{ color: p.text, fontSize: 13, fontWeight: '600' }}>{td.getUTCDate()}</Text>
+                <View
+                  key={d.toISOString()}
+                  style={{ flex: 1, alignItems: 'center', paddingVertical: space.xs, borderRadius: radius.sm, backgroundColor: isToday ? p.primarySoft : undefined }}>
+                  <Text style={[type.caption, { color: isToday ? p.primary : p.sub }]}>{weekdays[td.getUTCDay()]}</Text>
+                  <Text style={[type.bodyStrong, { color: isToday ? p.primary : p.text, fontVariant: ['tabular-nums'] }]}>{td.getUTCDate()}</Text>
                 </View>
               );
             })}
           </View>
           {times.map((time) => (
-            <View key={time} style={{ flexDirection: 'row', gap: 3 }}>
-              <View style={{ width: 44, justifyContent: 'center' }}>
-                <Text style={{ color: p.sub, fontSize: 12 }}>{time}</Text>
+            <View key={time} style={{ flexDirection: 'row', gap: GAP }}>
+              <View style={{ width: TIME_COL, justifyContent: 'center' }}>
+                <Text style={[type.caption, { color: p.sub, fontVariant: ['tabular-nums'] }]}>{time}</Text>
               </View>
               {days.map((d) => {
                 const c = cells.get(`${dayKey(d)} ${time}`);
-                return <GridCell key={d.toISOString()} cell={c} palette={p} label={t('closed')} onPress={c ? () => onCell(c) : undefined} />;
+                return (
+                  <GridCell
+                    key={d.toISOString()}
+                    cell={c}
+                    palette={p}
+                    a11y={c ? `${rangeLabel(c.slot.start_at, c.slot.end_at, weekdays, locale)} ${legendLabel[c.kind]}` : undefined}
+                    onPress={c ? () => onCell(c) : undefined}
+                  />
+                );
               })}
             </View>
           ))}
         </View>
       )}
 
-      <Row style={{ gap: 12 }}>
-        {legend.map(([k, label]) => (
-          <Row key={k} style={{ gap: 6 }}>
-            <View style={[{ width: 16, height: 16, borderRadius: 4 }, cellStyle(k, p)]} />
-            <Text style={{ color: p.sub, fontSize: 13 }}>{label}</Text>
+      <Row style={{ gap: space.md - 4 }}>
+        {legend.map((k) => (
+          <Row key={k} style={{ gap: space.xs + 2 }}>
+            <View style={[{ width: 20, height: 20, borderRadius: radius.sm - 4, alignItems: 'center', justifyContent: 'center' }, cellStyle(k, p)]}>
+              <CellMark kind={k} palette={p} small />
+            </View>
+            <Text style={[type.label, { color: p.sub }]}>{legendLabel[k]}</Text>
           </Row>
         ))}
       </Row>
@@ -174,18 +246,12 @@ function WeekGrid({ providerId }: { providerId: number }) {
       <Sheet visible={selected !== null} onClose={() => setSelected(null)}>
         {selected && (
           <>
-            <Title>
-              {isProvider ? (selected.kind === 'closed' ? t('openSlot') : t('closeSlot')) : t('confirmBook')}
-            </Title>
-            <Body>{rangeLabel(selected.slot.start_at, selected.slot.end_at, weekdays, locale)}</Body>
+            <Title>{isProvider ? (selected.kind === 'closed' ? t('openSlot') : t('closeSlot')) : t('confirmBook')}</Title>
+            <Body strong>{rangeLabel(selected.slot.start_at, selected.slot.end_at, weekdays, locale)}</Body>
             {selected.slot.location ? <Body sub>{selected.slot.location}</Body> : null}
             {isProvider && selected.kind !== 'closed' ? <Body sub>{t('closeSlotHint')}</Body> : null}
             <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
-            <Button
-              label={isProvider ? t('ok') : t('book')}
-              busy={act.busy}
-              onPress={confirm}
-            />
+            <Button label={isProvider ? t('ok') : t('book')} busy={act.busy} onPress={confirm} />
             <Button label={t('cancel')} kind="secondary" onPress={() => setSelected(null)} />
           </>
         )}
@@ -194,40 +260,103 @@ function WeekGrid({ providerId }: { providerId: number }) {
   );
 }
 
-function cellStyle(kind: Cell['kind'] | undefined, p: Palette) {
+function WeekArrow({ dir, label, disabled, onPress }: { dir: 'prev' | 'next'; label: string; disabled: boolean; onPress: () => void }) {
+  const p = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: TOUCH,
+        height: TOUCH,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: p.border,
+        backgroundColor: p.card,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
+      })}>
+      <Icon
+        name={dir === 'prev' ? { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' } : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+        color={p.text}
+      />
+    </Pressable>
+  );
+}
+
+function cellStyle(kind: Kind | undefined, p: Palette) {
   switch (kind) {
     case 'available':
     case 'open':
-      return { backgroundColor: p.primarySoft, borderWidth: 1, borderColor: p.primary };
+      return { backgroundColor: p.card, borderWidth: 1.5, borderColor: p.primary };
     case 'mine':
     case 'booked':
       return { backgroundColor: p.primary };
     case 'held':
-      return { backgroundColor: p.warnSoft, borderWidth: 1, borderColor: p.warn };
+      return { backgroundColor: p.warnSoft, borderWidth: 1.5, borderColor: p.warn };
     default:
       return { backgroundColor: p.muted };
   }
 }
 
-function GridCell({ cell, palette: p, label, onPress }: { cell?: Cell; palette: Palette; label: string; onPress?: () => void }) {
+/** The non-colour cue inside a cell. */
+function CellMark({ kind, palette: p, small, name }: { kind?: Kind; palette: Palette; small?: boolean; name?: string | null }) {
+  const { t } = useI18n();
+  const size = small ? 12 : 16;
+  switch (kind) {
+    case 'mine':
+      return <Icon name={{ ios: 'checkmark', android: 'check', web: 'check' }} color={p.onPrimary} size={size} />;
+    case 'available':
+    case 'open':
+      return small ? null : <Text style={[type.caption, { color: p.primary, fontWeight: '600' }]}>{t('cellOpen')}</Text>;
+    case 'held':
+      return small || !name ? (
+        <Icon name={{ ios: 'hourglass', android: 'hourglass_top', web: 'hourglass_top' }} color={p.warn} size={size} />
+      ) : (
+        <Text numberOfLines={1} style={[type.caption, { color: p.warn, fontWeight: '600' }]}>
+          {name}
+        </Text>
+      );
+    case 'booked':
+      return small || !name ? (
+        <Icon name={{ ios: 'person.fill', android: 'person', web: 'person' }} color={p.onPrimary} size={size} />
+      ) : (
+        <Text numberOfLines={1} style={[type.caption, { color: p.onPrimary, fontWeight: '600' }]}>
+          {name}
+        </Text>
+      );
+    case 'closed':
+      return <Icon name={{ ios: 'nosign', android: 'block', web: 'block' }} color={p.sub} size={size} />;
+    default:
+      return null;
+  }
+}
+
+function GridCell({ cell, palette: p, a11y, onPress }: { cell?: Cell; palette: Palette; a11y?: string; onPress?: () => void }) {
   const tappable = !!cell && !['unavailable', 'past'].includes(cell.kind);
-  const text =
-    cell?.kind === 'booked' || cell?.kind === 'held' ? cell.slot.client_name : cell?.kind === 'closed' ? label : null;
-  const color = cell?.kind === 'booked' || cell?.kind === 'mine' ? p.onPrimary : cell?.kind === 'closed' ? p.mutedText : p.text;
   return (
     <Pressable
       disabled={!tappable}
       onPress={onPress}
       accessibilityRole={tappable ? 'button' : undefined}
+      accessibilityLabel={a11y}
       style={({ pressed }) => [
-        { flex: 1, height: 44, borderRadius: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, opacity: pressed ? 0.6 : 1 },
+        {
+          flex: 1,
+          height: TOUCH,
+          borderRadius: radius.sm,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 2,
+          opacity: pressed ? 0.6 : 1,
+        },
         cellStyle(cell?.kind, p),
       ]}>
-      {text ? (
-        <Text numberOfLines={1} style={{ fontSize: 11, color }}>
-          {text}
-        </Text>
-      ) : null}
+      <CellMark kind={cell?.kind} palette={p} name={cell?.slot.client_name} />
     </Pressable>
   );
 }

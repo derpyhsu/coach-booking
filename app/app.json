@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.derpyhsu.coachbooking"
+      "package": "com.derpyhsu.coachbooking",
+      "allowBackup": false
     },
     "web": {
       "output": "server",

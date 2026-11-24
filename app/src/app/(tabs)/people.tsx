@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { Body, Button, Card, ErrorText, Field, Heading, Notice, Row, Screen, Sheet, Title, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, Sheet, Skeleton, StateView, Title, type, useAction, usePalette } from '@/components/kit';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -30,8 +30,8 @@ export default function PeopleScreen() {
 
       <Card>
         <Heading>{t('myCode')}</Heading>
-        <Text selectable style={{ fontSize: 30, fontWeight: '700', letterSpacing: 3, color: p.text, fontVariant: ['tabular-nums'] }}>
-          {invite.data?.code ?? '…'}
+        <Text selectable accessibilityLabel={invite.data?.code.split('').join(' ')} style={[type.display, { letterSpacing: 2, color: p.text, fontVariant: ['tabular-nums'] }]}>
+          {invite.data?.code.replace(/(.{4})(?=.)/g, '$1 ') ?? '…'}
         </Text>
         <Body sub>{t('myCodeHint')}</Body>
         <Row>
@@ -41,7 +41,7 @@ export default function PeopleScreen() {
 
       <Card>
         <Heading>{t('enterCode')}</Heading>
-        <Field label="" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
+        <Field label={t('inviteCodeLabel')} value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
         <ErrorText>{lookup.error ? errorText(lookup.error) : null}</ErrorText>
         <Button
           label={t('lookUp')}
@@ -57,7 +57,11 @@ export default function PeopleScreen() {
       </Card>
 
       <Heading>{me.role === 'provider' ? t('myStudents') : t('myCoachesDefault')}</Heading>
-      {pairings.data?.length === 0 && <Body sub>{me.role === 'provider' ? t('noStudents') : t('noCoaches')}</Body>}
+      {pairings.error ? <LoadError error={pairings.error} onRetry={pairings.reload} /> : null}
+      {pairings.loading && !pairings.data ? <Skeleton rows={2} height={64} /> : null}
+      {pairings.data?.length === 0 && (
+        <StateView kind="empty" title={me.role === 'provider' ? t('noStudents') : t('noCoaches')} />
+      )}
       {pairings.data?.map((x) => (
         <Card key={x.id}>
           <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>

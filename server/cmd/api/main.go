@@ -51,6 +51,9 @@ func main() {
 		verifiers["line"] = auth.LINE{ChannelID: ch}
 	}
 	if env("DEV_AUTH", "") == "1" {
+		if env("APP_ENV", "") == "production" {
+			log.Fatal("DEV_AUTH=1 is not allowed when APP_ENV=production")
+		}
 		log.Print("WARNING: dev sign-in enabled (DEV_AUTH=1) — never in production")
 		verifiers["dev"] = auth.Dev{}
 	}

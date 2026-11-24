@@ -3,6 +3,11 @@ import { getItem, removeItem, setItem } from './storage';
 // Where the server runs. Set EXPO_PUBLIC_API_URL in app/.env to change it.
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080').replace(/\/$/, '');
 
+// Release builds must talk to the server over HTTPS; tokens would otherwise travel in clear text.
+if (!__DEV__ && !API_URL.startsWith('https://')) {
+  throw new Error('EXPO_PUBLIC_API_URL must be an https:// URL in release builds');
+}
+
 export type Role = 'provider' | 'client';
 export type Locale = 'zh-TW' | 'en';
 
