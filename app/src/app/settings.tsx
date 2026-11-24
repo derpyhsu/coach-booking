@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 
-import { Body, Button, Card, Chip, ErrorText, Field, Heading, Notice, Row, Screen, Sheet, Title, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, Chip, LanguagePicker, ErrorText, Field, Heading, Notice, Row, Screen, Sheet, Title, useAction, usePalette } from '@/components/kit';
 import { api, type Locale, type MonthCount, type ProviderSettings, type Template } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe, useSession } from '@/lib/session';
@@ -27,10 +27,7 @@ export default function SettingsScreen() {
     <Screen underHeader>
 
       <Heading>{t('language')}</Heading>
-      <Row>
-        <Chip label="中文" selected={locale === 'zh-TW'} onPress={() => changeLocale('zh-TW')} />
-        <Chip label="English" selected={locale === 'en'} onPress={() => changeLocale('en')} />
-      </Row>
+      <LanguagePicker value={locale} onChange={changeLocale} />
 
       <Heading>{t('profile')}</Heading>
       <Card>
@@ -69,7 +66,7 @@ export default function SettingsScreen() {
       </Card>
 
       <View style={{ height: 8 }} />
-      <Button label={t('signOut')} kind="danger" onPress={signOut} />
+      <Button label={t('signOut')} kind="dangerOutline" onPress={signOut} />
     </Screen>
   );
 }
@@ -157,7 +154,7 @@ function ProviderSection() {
                 {x.slot_minutes} min{x.location ? ` · ${x.location}` : ''}
               </Body>
             </View>
-            <Button label={t('delete')} kind="danger" onPress={() => setRemoving(x)} />
+            <Button label={t('delete')} kind="dangerOutline" onPress={() => setRemoving(x)} />
           </Row>
         </Card>
       ))}

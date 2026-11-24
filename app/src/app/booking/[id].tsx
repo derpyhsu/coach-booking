@@ -92,7 +92,7 @@ export default function BookingDetail() {
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
           <Text style={[num.hero, { color: p.text }]}>{hhmm(b.start_at)}</Text>
-          <Text style={[num.small, { color: p.sub, fontSize: 20 }]}>{t('until', { time: hhmm(b.end_at) })}</Text>
+          <Text style={[num.until, { color: p.sub }]}>{t('until', { time: hhmm(b.end_at) })}</Text>
         </View>
       </View>
       <View>

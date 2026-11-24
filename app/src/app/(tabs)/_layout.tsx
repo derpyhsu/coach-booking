@@ -23,7 +23,7 @@ function TabIcon({ name, color, focused }: { name: SymbolViewProps['name']; colo
       <Animated.View style={focused ? pop : undefined}>
         <SymbolView name={name} tintColor={color} size={24} />
       </Animated.View>
-      <Animated.View style={[{ position: 'absolute', bottom: -6, width: 16, height: 3, borderRadius: 2, backgroundColor: p.accent }, dash]} />
+      <Animated.View style={[{ position: 'absolute', top: -9, width: 16, height: 3, borderRadius: 2, backgroundColor: p.accent }, dash]} />
     </View>
   );
 }
@@ -40,7 +40,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: p.text,
         tabBarInactiveTintColor: p.sub,
-        tabBarLabelStyle: { fontSize: 12, lineHeight: 16, fontWeight: '700' },
+        tabBarLabelStyle: { fontSize: 11, lineHeight: 15, fontWeight: '700' },
         // tall enough for icon + label, plus the home-indicator / gesture-bar inset
         tabBarStyle: { backgroundColor: p.card, borderTopColor: p.border, height: 64 + insets.bottom, paddingTop: 6, paddingBottom: 6 + insets.bottom },
       }}>

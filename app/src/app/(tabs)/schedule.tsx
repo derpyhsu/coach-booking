@@ -217,7 +217,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
           {times.map((time) => (
             <View key={time} style={{ flexDirection: 'row', gap: GAP }}>
               <View style={{ width: TIME_COL, justifyContent: 'center' }}>
-                <Text style={[num.small, { color: p.sub, fontSize: 15 }]}>{time}</Text>
+                <Text style={[num.small, { color: p.sub }]}>{time}</Text>
               </View>
               {days.map((d) => {
                 const c = cells.get(`${dayKey(d)} ${time}`);
@@ -250,14 +250,14 @@ function WeekGrid({ providerId }: { providerId: number }) {
       <Sheet visible={selected !== null} onClose={() => setSelected(null)}>
         {selected && (
           <>
-            <Text accessibilityRole="header" style={[type.headline, { color: p.text, fontSize: 22, lineHeight: 30 }]}>
+            <Text accessibilityRole="header" style={[type.title, { color: p.text, fontSize: 19, lineHeight: 26 }]}>
               {isProvider ? (selected.kind === 'closed' ? t('openSlot') : t('closeSlot')) : t('confirmBook')}
             </Text>
             <View style={{ paddingLeft: space.md - 2, borderLeftWidth: 4, borderLeftColor: p.accent, gap: space.xs }}>
               <Text style={[type.label, { color: p.sub, fontWeight: '700' }]}>{dayLabel(selected.slot.start_at, weekdays, locale)}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
                 <Text style={[num.big, { color: p.text }]}>{hhmm(selected.slot.start_at)}</Text>
-                <Text style={[num.small, { color: p.sub, fontSize: 18 }]}>{t('until', { time: hhmm(selected.slot.end_at) })}</Text>
+                <Text style={[num.until, { color: p.sub }]}>{t('until', { time: hhmm(selected.slot.end_at) })}</Text>
               </View>
             </View>
             {selected.slot.location ? (
@@ -340,14 +340,14 @@ function CellMark({ kind, palette: p, small, name }: { kind?: Kind; palette: Pal
     case 'mine':
       return <Icon name={{ ios: 'checkmark', android: 'check', web: 'check' }} color={p.onAccent} size={small ? size : 20} />;
     case 'available':
-      return small ? null : <Text style={[type.caption, { color: p.primary, fontWeight: '700', fontSize: 11 }]}>{t('cellOpen')}</Text>;
+      return small ? null : <Text style={[type.caption, { color: p.primary, fontWeight: '700' }]}>{t('cellOpen')}</Text>;
     case 'open':
-      return small ? null : <Text style={[type.caption, { color: p.sub, fontWeight: '500', fontSize: 11 }]}>{t('cellOpen')}</Text>;
+      return small ? null : <Text style={[type.caption, { color: p.sub, fontWeight: '500' }]}>{t('cellOpen')}</Text>;
     case 'held':
       return small || !name ? (
         <Icon name={{ ios: 'hourglass', android: 'hourglass_top', web: 'hourglass_top' }} color={p.accentText} size={size} />
       ) : (
-        <Text numberOfLines={1} style={[type.caption, { color: p.accentText, fontWeight: '700', fontSize: 11 }]}>
+        <Text numberOfLines={1} style={[type.caption, { color: p.accentText, fontWeight: '700' }]}>
           {name}
         </Text>
       );
@@ -355,7 +355,7 @@ function CellMark({ kind, palette: p, small, name }: { kind?: Kind; palette: Pal
       return small || !name ? (
         <Icon name={{ ios: 'person.fill', android: 'person', web: 'person' }} color={p.onInk} size={size} />
       ) : (
-        <Text numberOfLines={1} style={[type.caption, { color: p.onInk, fontWeight: '700', fontSize: 11 }]}>
+        <Text numberOfLines={1} style={[type.caption, { color: p.onInk, fontWeight: '700' }]}>
           {name}
         </Text>
       );

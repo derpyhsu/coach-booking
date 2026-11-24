@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useColorScheme, View } from 'react-native';
 
-import { Body, Button, Card, ErrorText, Field, Heading, Row, Screen, Title, Chip, useAction } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, Heading, LanguagePicker, Screen, Title, useAction } from '@/components/kit';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { LogoMark } from '@/components/motion';
@@ -42,10 +42,7 @@ export default function Login() {
         </Card>
       )}
 
-      <Row>
-        <Chip label="中文" selected={locale === 'zh-TW'} onPress={() => setLocale('zh-TW')} />
-        <Chip label="English" selected={locale === 'en'} onPress={() => setLocale('en')} />
-      </Row>
+      <LanguagePicker value={locale} onChange={setLocale} />
     </Screen>
   );
 }

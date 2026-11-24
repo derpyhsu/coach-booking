@@ -2,7 +2,7 @@
 // no raw colours, spacing or font sizes in screen code.
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -19,26 +19,31 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useI18n } from '@/lib/i18n';
+import { LANGUAGES, useI18n } from '@/lib/i18n';
+import type { Locale } from '@/lib/api';
 import { useMe } from '@/lib/session';
 
-import Animated from 'react-native-reanimated';
-import { enterFade, haptic, PressableScale, usePulse, useSlideIn } from './motion';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { dur, ease, enterFade, haptic, PressableScale, usePulse, useSlideIn } from './motion';
 
 /** 8pt grid (4 for fine adjustments). */
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
 export const radius = { sm: 8, md: 12, lg: 16, pill: 999 } as const;
 /** Minimum touch target (Android 48dp; iOS 44pt). */
 export const TOUCH = 48;
-/** Type scale ~1.2: caption 12 · label 14 · body 16 · title 20 · headline 26 · display 30. */
+/**
+ * Type scale (a compact phone scale, close to Android's Material defaults):
+ * caption 11 · label 13 · body 15 · title 17 · headline 22 · display 24.
+ * Sizes are in dp and grow with the phone's font-size setting.
+ */
 export const type = {
-  caption: { fontSize: 12, lineHeight: 16 },
-  label: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
-  body: { fontSize: 16, lineHeight: 24 },
-  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: '700' },
-  title: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
-  headline: { fontSize: 26, lineHeight: 34, fontWeight: '900' },
-  display: { fontSize: 30, lineHeight: 36, fontWeight: '700' },
+  caption: { fontSize: 11, lineHeight: 15 },
+  label: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  body: { fontSize: 15, lineHeight: 22 },
+  bodyStrong: { fontSize: 15, lineHeight: 22, fontWeight: '700' },
+  title: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  headline: { fontSize: 22, lineHeight: 28, fontWeight: '800' },
+  display: { fontSize: 24, lineHeight: 30, fontWeight: '700' },
 } as const;
 
 /**
@@ -49,11 +54,13 @@ export const type = {
 export const NUM_FONT = 'BarlowCondensed_800ExtraBold_Italic';
 export const NUM_FONT_BOLD = 'BarlowCondensed_700Bold_Italic';
 export const num = {
-  hero: { fontFamily: NUM_FONT, fontSize: 64, lineHeight: 64 },
-  big: { fontFamily: NUM_FONT, fontSize: 48, lineHeight: 50 },
-  week: { fontFamily: NUM_FONT, fontSize: 26, lineHeight: 30 },
-  row: { fontFamily: NUM_FONT_BOLD, fontSize: 22, lineHeight: 26 },
-  small: { fontFamily: NUM_FONT_BOLD, fontSize: 16, lineHeight: 20 },
+  hero: { fontFamily: NUM_FONT, fontSize: 48, lineHeight: 50 },
+  big: { fontFamily: NUM_FONT, fontSize: 38, lineHeight: 40 },
+  week: { fontFamily: NUM_FONT, fontSize: 20, lineHeight: 24 },
+  row: { fontFamily: NUM_FONT_BOLD, fontSize: 18, lineHeight: 22 },
+  /** "到 20:00" next to a big time */
+  until: { fontFamily: NUM_FONT_BOLD, fontSize: 16, lineHeight: 20 },
+  small: { fontFamily: NUM_FONT_BOLD, fontSize: 14, lineHeight: 18 },
 } as const;
 
 // Direction B "起跑線": deep navy with one orange accent. Orange always
@@ -197,7 +204,8 @@ export function Card({
   );
 }
 
-type ButtonKind = 'primary' | 'accent' | 'secondary' | 'danger' | 'plain';
+/** danger: the final destructive confirm. dangerOutline: a control that leads to one. */
+type ButtonKind = 'primary' | 'accent' | 'secondary' | 'danger' | 'dangerOutline' | 'plain';
 
 export function Button({
   label,
@@ -215,8 +223,8 @@ export function Button({
   icon?: SymbolViewProps['name'];
 }) {
   const p = usePalette();
-  const bg = { primary: p.primary, accent: p.accent, secondary: p.card, danger: p.danger, plain: 'transparent' }[kind];
-  const fg = { primary: p.onPrimary, accent: p.onAccent, secondary: p.text, danger: p.onDanger, plain: p.text }[kind];
+  const bg = { primary: p.primary, accent: p.accent, secondary: p.card, danger: p.danger, dangerOutline: p.card, plain: 'transparent' }[kind];
+  const fg = { primary: p.onPrimary, accent: p.onAccent, secondary: p.text, danger: p.onDanger, dangerOutline: p.danger, plain: p.text }[kind];
   const off = disabled || busy;
   return (
     <PressableScale
@@ -225,7 +233,7 @@ export function Button({
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       disabled={off}
       onPress={onPress}
-      style={[styles.button, { backgroundColor: bg, borderColor: kind === 'secondary' ? p.outline : bg, opacity: off && !busy ? 0.45 : 1 }]}>
+      style={[styles.button, { backgroundColor: bg, borderColor: kind === 'secondary' || kind === 'dangerOutline' ? p.outline : bg, opacity: off && !busy ? 0.45 : 1 }]}>
       {busy ? (
         <ActivityIndicator color={fg} />
       ) : (
@@ -387,18 +395,43 @@ export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => v
   );
 }
 
-/** A bottom sheet for confirmations and short forms. */
+/**
+ * A bottom sheet for confirmations and short forms. The dimmed backdrop only
+ * fades; the panel slides up on its own. On close both play in reverse and
+ * the modal unmounts after the panel is gone.
+ */
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
   const p = usePalette();
   const { t } = useI18n();
+  const [mounted, setMounted] = useState(visible);
+  // keep showing the last content while the panel slides away
+  const [lastChildren, setLastChildren] = useState<ReactNode>(children);
+  if (visible && !mounted) setMounted(true);
+  if (visible && children !== lastChildren) setLastChildren(children);
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    if (visible) {
+      progress.value = withTiming(1, { duration: dur.slow - 60, easing: ease });
+    } else if (mounted) {
+      progress.value = withTiming(0, { duration: dur.base, easing: Easing.in(Easing.quad) }, (f) => {
+        if (f) runOnJS(setMounted)(false);
+      });
+    }
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  const backdrop = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const panel = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.value) * 480 }] }));
+  if (!mounted) return null;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('cancel')}>
-        <Pressable style={[styles.sheet, { backgroundColor: p.card }]} onPress={() => {}} accessibilityViewIsModal>
-          <View style={[styles.grabber, { backgroundColor: p.border }]} />
-          {children}
-        </Pressable>
-      </Pressable>
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]}>
+          <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel={t('cancel')} />
+        </Animated.View>
+        <Animated.View style={[styles.sheet, { backgroundColor: p.card }, panel]} accessibilityViewIsModal>
+          <View style={[styles.grabber, { backgroundColor: p.outline }]} />
+          {visible ? children : lastChildren}
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
@@ -427,7 +460,7 @@ const styles = StyleSheet.create({
     gap: space.xs + 2,
     alignItems: 'center',
   },
-  backdrop: { flex: 1, backgroundColor: 'rgba(16,23,42,0.45)', justifyContent: 'flex-end' },
+  backdrop: { backgroundColor: 'rgba(16,23,42,0.45)' },
   sheet: {
     padding: space.lg,
     paddingTop: space.sm + 4,
@@ -476,10 +509,10 @@ export function Section({ title, count, aside }: { title: string; count?: number
   const p = usePalette();
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.sm }}>
-      <Text accessibilityRole="header" style={[type.label, { color: p.text, fontWeight: '700', fontSize: 15 }]}>
+      <Text accessibilityRole="header" style={[type.label, { color: p.text, fontWeight: '700' }]}>
         {title}
       </Text>
-      {count !== undefined ? <Text style={[num.small, { color: p.accentText, fontSize: 18 }]}>{count}</Text> : null}
+      {count !== undefined ? <Text style={[num.until, { color: p.accentText }]}>{count}</Text> : null}
       {aside ? <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{aside}</Text> : null}
     </View>
   );
@@ -502,7 +535,7 @@ export function ListRow({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md - 2,
-    minHeight: 56,
+    minHeight: 52,
     paddingVertical: space.sm,
     borderBottomWidth: last ? 0 : 1,
     borderBottomColor: p.border,
@@ -567,12 +600,12 @@ export function Hero({
       <Text style={[type.caption, { color: p.inkSub, fontWeight: '700', letterSpacing: 1 }]}>{eyebrow}</Text>
       <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }, timeStyle]}>
         <Text style={[num.hero, { color: p.onInk }]}>{time}</Text>
-        {until ? <Text style={[num.small, { color: p.inkSub, fontSize: 20 }]}>{t('until', { time: until })}</Text> : null}
+        {until ? <Text style={[num.until, { color: p.inkSub }]}>{t('until', { time: until })}</Text> : null}
       </Animated.View>
       {title || badge ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
           <View style={{ flex: 1 }}>
-            {title ? <Text style={[type.title, { color: p.onInk, fontSize: 18, lineHeight: 26 }]}>{title}</Text> : null}
+            {title ? <Text style={[type.title, { color: p.onInk }]}>{title}</Text> : null}
             {sub ? <Text style={[type.label, { color: p.inkSub, fontWeight: '400' }]}>{sub}</Text> : null}
           </View>
           {badge ? (
@@ -583,5 +616,16 @@ export function Hero({
         </View>
       ) : null}
     </PressableScale>
+  );
+}
+
+/** The language chips: every language named in its own language. */
+export function LanguagePicker({ value, onChange }: { value: Locale; onChange: (l: Locale) => void }) {
+  return (
+    <Row>
+      {LANGUAGES.map((l) => (
+        <Chip key={l.code} label={l.name} selected={value === l.code} onPress={() => onChange(l.code)} />
+      ))}
+    </Row>
   );
 }

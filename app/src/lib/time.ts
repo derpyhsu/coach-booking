@@ -21,12 +21,12 @@ export function dayLabel(iso: string | Date, weekdays: string[], locale: string)
   const d = taipei(iso);
   const md = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
   const w = weekdays[d.getUTCDay()];
-  return locale === 'en' ? `${w} ${md}` : `${md}（${w}）`;
+  return locale.startsWith('zh') ? `${md}（${w}）` : `${w} ${md}`;
 }
 
 /** "19:00 到 20:00" / "19:00 to 20:00" (no dashes in visible text). */
 export function span(from: string, to: string, locale: string): string {
-  return `${from} ${locale === 'en' ? 'to' : '到'} ${to}`;
+  return `${from} ${locale.startsWith('zh') ? '到' : 'to'} ${to}`;
 }
 
 /** "11/25（三）19:00 到 20:00" */

@@ -110,7 +110,7 @@ const zh = {
 
   // schedule
   pickCoach: '選擇要約的對象',
-  noCoaches: '還沒有配對。到「配對」輸入對方的邀請碼。',
+  noCoaches: '還沒有配對。在上方輸入教練給您的邀請碼。',
   prevWeek: '上一週',
   nextWeek: '下一週',
   legendAvailable: '可預約',
@@ -134,7 +134,7 @@ const zh = {
 
   // people
   myCode: '我的邀請碼',
-  myCodeHint: '請對方在「配對」輸入這個代碼。',
+  myCodeHint: '請對方在 App 裡輸入這個代碼，就能互相配對。',
   resetCode: '換一組新代碼',
   resetCodeConfirm: '舊的代碼會失效，確定要換嗎？',
   enterCode: '輸入對方的邀請碼',
@@ -306,7 +306,7 @@ const en: Dict = {
   bookingDetail: 'Booking',
 
   pickCoach: 'Who do you want to book?',
-  noCoaches: 'No connections yet. Enter an invite code under Connections.',
+  noCoaches: 'No coaches yet. Enter the invite code your coach gave you above.',
   prevWeek: 'Previous week',
   nextWeek: 'Next week',
   legendAvailable: 'Available',
@@ -329,7 +329,7 @@ const en: Dict = {
   closed: 'Off',
 
   myCode: 'My invite code',
-  myCodeHint: 'Ask the other person to enter this code under Connections.',
+  myCodeHint: 'Ask the other person to enter this code in the app to connect.',
   resetCode: 'Get a new code',
   resetCodeConfirm: 'The old code will stop working. Continue?',
   enterCode: "Enter someone's invite code",
@@ -397,11 +397,28 @@ const en: Dict = {
   err_slot_not_changeable: 'This time is booked and cannot be changed.',
 };
 
-const dicts: Record<Locale, Dict> = { 'zh-TW': zh, en };
+// Adding a language: add its code to Locale (api.ts) and LANGUAGES below, then
+// a dictionary here. It may be partial: any missing text falls back to
+// English, then Chinese, so a half-translated language never shows a blank.
+// The server's push templates (server/internal/push/templates.go) need the
+// same language added too.
+const dicts: Record<Locale, Partial<Dict>> = { 'zh-TW': zh, en };
+
+/** Languages offered in the picker, each named in its own language. */
+export const LANGUAGES: { code: Locale; name: string }[] = [
+  { code: 'zh-TW', name: '繁體中文' },
+  { code: 'en', name: 'English' },
+];
 
 export function deviceLocale(): Locale {
-  const tag = getLocales()[0]?.languageTag ?? 'zh-TW';
-  return tag.startsWith('zh') ? 'zh-TW' : 'en';
+  // first phone language we support wins; Chinese of any script gets
+  // Traditional for now; everything else gets English
+  for (const l of getLocales()) {
+    const tag = l.languageTag ?? '';
+    const hit = LANGUAGES.find((x) => tag === x.code || tag.split('-')[0] === x.code.split('-')[0]);
+    if (hit) return hit.code;
+  }
+  return 'en';
 }
 
 type Vars = Record<string, string | number>;
@@ -430,7 +447,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     getItem(LOCALE_KEY).then((v) => {
-      if (v === 'zh-TW' || v === 'en') setLocaleState(v);
+      const hit = LANGUAGES.find((x) => x.code === v);
+      if (hit) setLocaleState(hit.code);
     });
   }, []);
 
@@ -440,7 +458,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<Ctx>(() => {
-    const d = dicts[locale];
+    const d = { ...zh, ...en, ...dicts[locale] } as Dict;
     const t = (key: MessageKey, vars?: Vars) => fill(d[key] as string, vars);
     return {
       locale,

@@ -66,7 +66,7 @@ export default function PeopleScreen() {
         <Card key={x.id}>
           <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
             <Body style={{ fontWeight: '600', flex: 1 }}>{x.display_name}</Body>
-            <Button label={t('unpair')} kind="danger" onPress={() => setEnding(x)} />
+            <Button label={t('unpair')} kind="dangerOutline" onPress={() => setEnding(x)} />
           </Row>
         </Card>
       ))}

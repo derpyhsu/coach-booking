@@ -45,10 +45,12 @@ Every text/background pair is 4.5:1 or better in both themes.
 ## Type
 
 - Chinese and Latin text: the system font (Noto Sans CJK on Android, PingFang
-  on iOS). Screen title 26/34 weight 900; body 16/24; labels 14/20.
+  on iOS). A compact phone scale: caption 11, label 13, body 15/22, title
+  17/24, screen title 22/28 weight 800. Sizes grow with the phone's font-size
+  setting.
 - Numerals (times, dates, counts): **Barlow Condensed italic** (`num.*`
-  tokens), 800 for big times, 700 for list times. This is the brand's voice;
-  don't use it for words.
+  tokens): hero 48, sheet 38, list 18, "到 20:00" 16, grid 14. 800 for big
+  times, 700 for the rest. This is the brand's voice; don't use it for words.
 - No dashes in visible strings: time ranges read "19:00 到 20:00" / "19:00 to
   20:00" (`span()` in `lib/time.ts`).
 
@@ -117,6 +119,8 @@ nothing makes you wait. All motion lives in `app/src/components/motion.tsx`.
   out and their neighbours slide into place.
 - **State:** a grid cell pops when it becomes booked, open or closed; the
   selected tab icon hops and its orange dash grows in; skeletons breathe.
+- **Sheets:** the dimmed backdrop only fades in and out; the panel slides up
+  on its own (and back down on close, before the sheet unmounts).
 - **Hero:** the orange start line sweeps in from the right, then the time
   rises into place.
 - **Logo:** on a cold start the native splash hands over to a navy intro where
@@ -143,3 +147,19 @@ nothing makes you wait. All motion lives in `app/src/components/motion.tsx`.
   foreground kept inside the 66dp safe circle; a black monochrome layer for
   themed icons.
 - Splash: the bars, 200 wide, on navy (#0C1220 in dark mode).
+
+## Languages
+
+- Every visible string lives in `app/src/lib/i18n.tsx` (Traditional Chinese
+  and English today). Screens never contain literal text.
+- The picker lists each language in its own name (`LANGUAGES`). The app
+  starts in the phone's language when supported, else English; the account's
+  saved language wins after sign-in, and push notifications use it too.
+- A new language may be partly translated: missing text falls back to
+  English, then Chinese. Add it to `Locale`, `LANGUAGES`, a dictionary, and
+  the server's push templates.
+- Write layouts for the longer language: English labels run about 2x the
+  width of Chinese, so side-by-side buttons and pills must allow wrapping or
+  shrinking, and never fix a width around a Chinese word.
+- Dates and time ranges go through `lib/time.ts` (`dayLabel`, `span`), never
+  hand-built strings.

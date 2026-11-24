@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { Body, Button, ErrorText, Field, Heading, Screen, Title, useAction, usePalette } from '@/components/kit';
+import { Body, Button, ErrorText, Field, Heading, Screen, Title, type, useAction, usePalette } from '@/components/kit';
 import type { Role } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -42,7 +42,7 @@ function RoleOption({ title, hint, selected, onPress }: { title: string; hint: s
         padding: 16,
         gap: 4,
       }}>
-      <Text style={{ fontSize: 18, fontWeight: '700', color: p.text }}>{title}</Text>
+      <Text style={[type.title, { color: p.text }]}>{title}</Text>
       <Body sub>{hint}</Body>
     </Pressable>
   );
