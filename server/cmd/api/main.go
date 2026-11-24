@@ -62,12 +62,35 @@ func main() {
 		}
 	}()
 
+	go runJobs(api)
+
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+}
+
+// runJobs: every minute expire/complete bookings; every hour top up slots.
+func runJobs(api *apipkg.Server) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	n := 0
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
+		if err := api.RunJobs(ctx); err != nil {
+			log.Printf("jobs: %v", err)
+		}
+		if n%60 == 0 {
+			if err := api.GenerateAllSlots(ctx); err != nil {
+				log.Printf("generate slots: %v", err)
+			}
+		}
+		cancel()
+		n++
+		<-tick.C
+	}
 }
 
 func runMigrations(db *sql.DB) error {

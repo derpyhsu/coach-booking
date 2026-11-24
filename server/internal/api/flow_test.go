@@ -1,0 +1,241 @@
+package api
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	_ "github.com/go-sql-driver/mysql"
+
+	"github.com/derpyhsu/coach-booking/server/internal/auth"
+	"github.com/derpyhsu/coach-booking/server/migrations"
+)
+
+// Integration test against a real MySQL. Set TEST_DATABASE_DSN to a database
+// that may be wiped, e.g. root:root@tcp(127.0.0.1:3306)/coach_test?parseTime=true&loc=UTC&multiStatements=true
+func setup(t *testing.T) (*Server, *httptest.Server, *time.Time) {
+	dsn := os.Getenv("TEST_DATABASE_DSN")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_DSN not set")
+	}
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	down, _ := migrations.FS.ReadFile("0001_init.down.sql")
+	up, _ := migrations.FS.ReadFile("0001_init.up.sql")
+	if _, err := db.Exec(string(down)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(string(up)); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 23, 2, 0, 0, 0, time.UTC) // Monday 10:00 Taipei
+	s := &Server{
+		DB:        db,
+		Tokens:    auth.Tokens{Secret: []byte("test-secret-test-secret-test-secret"), AccessTTL: 60 * 24 * time.Hour},
+		Verifiers: map[string]auth.Verifier{"dev": auth.Dev{}},
+	}
+	s.Now = func() time.Time { return now }
+	ts := httptest.NewServer(s.Router())
+	t.Cleanup(func() { ts.Close(); db.Close() })
+	return s, ts, &now
+}
+
+type client struct {
+	t     *testing.T
+	base  string
+	token string
+}
+
+func (c *client) do(method, path string, body any, want int) map[string]any {
+	c.t.Helper()
+	var out any
+	c.doInto(method, path, body, want, &out)
+	m, _ := out.(map[string]any)
+	return m
+}
+
+func (c *client) doInto(method, path string, body any, want int, out any) {
+	c.t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		_ = json.NewEncoder(&buf).Encode(body)
+	}
+	req, _ := http.NewRequest(method, c.base+path, &buf)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != want {
+		var e map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&e)
+		c.t.Fatalf("%s %s = %d %v, want %d", method, path, resp.StatusCode, e, want)
+	}
+	if out != nil && resp.StatusCode != http.StatusNoContent {
+		_ = json.NewDecoder(resp.Body).Decode(out)
+	}
+}
+
+func signup(t *testing.T, base, sub, name, role string) *client {
+	c := &client{t: t, base: base}
+	tok := c.do("POST", "/v1/auth/dev", map[string]string{"id_token": "dev:" + sub + ":" + name}, 200)
+	c.token = tok["access_token"].(string)
+	c.do("POST", "/v1/me/onboarding", map[string]string{"display_name": name, "role": role}, 200)
+	return c
+}
+
+func TestBookingFlow(t *testing.T) {
+	s, ts, now := setup(t)
+	coach := signup(t, ts.URL, "c1", "陳教練", "provider")
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	bob := signup(t, ts.URL, "s2", "Bob", "client")
+
+	code := coach.do("GET", "/v1/me/invite", nil, 200)["code"].(string)
+	amy.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
+	bob.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
+	coach.do("POST", "/v1/pairings", map[string]string{"code": code}, 400) // can't pair self
+
+	// Wednesday 19:00-21:00 Taipei, 60-minute slots
+	coach.do("POST", "/v1/provider/templates", map[string]any{"weekday": 3, "start_time": "19:00", "end_time": "21:00", "slot_minutes": 60}, 201)
+
+	var slots []slotView
+	amy.doInto("GET", "/v1/providers/1/slots", nil, 200, &slots)
+	// 14-day horizon from Mon 10:00: Wed 25th, Wed 2nd => 4 slots
+	if len(slots) != 4 {
+		t.Fatalf("slots = %d, want 4", len(slots))
+	}
+	first := slots[0]
+	if want := time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC); !first.StartAt.Equal(want) {
+		t.Fatalf("first slot %v, want %v", first.StartAt, want)
+	}
+
+	// two students race for the same slot: exactly one wins
+	var wg sync.WaitGroup
+	codes := make([]int, 2)
+	for i, c := range []*client{amy, bob} {
+		wg.Add(1)
+		go func(i int, c *client) {
+			defer wg.Done()
+			buf, _ := json.Marshal(map[string]int64{"slot_id": first.ID})
+			req, _ := http.NewRequest("POST", ts.URL+"/v1/bookings", bytes.NewReader(buf))
+			req.Header.Set("Authorization", "Bearer "+c.token)
+			resp, err := http.DefaultClient.Do(req)
+			if err == nil {
+				codes[i] = resp.StatusCode
+				resp.Body.Close()
+			}
+		}(i, c)
+	}
+	wg.Wait()
+	if !((codes[0] == 201 && codes[1] == 409) || (codes[0] == 409 && codes[1] == 201)) {
+		t.Fatalf("race codes = %v, want one 201 and one 409", codes)
+	}
+	winner := amy
+	if codes[1] == 201 {
+		winner = bob
+	}
+
+	// the other student sees it as unavailable and not theirs
+	var after []slotView
+	loser := bob
+	if winner == bob {
+		loser = amy
+	}
+	loser.doInto("GET", "/v1/providers/1/slots", nil, 200, &after)
+	if after[0].Available || after[0].Mine || after[0].ClientName != nil {
+		t.Fatalf("loser view leaks booking: %+v", after[0])
+	}
+
+	var list []bookingView
+	winner.doInto("GET", "/v1/bookings", nil, 200, &list)
+	bid := list[0].ID
+
+	// late cancel (2 hours before) needs a reason and becomes a request
+	*now = first.StartAt.Add(-2 * time.Hour)
+	winner.do("POST", fmt.Sprintf("/v1/bookings/%d/cancel", bid), nil, 400)
+	b := winner.do("POST", fmt.Sprintf("/v1/bookings/%d/cancel", bid), map[string]string{"reason": "加班"}, 200)
+	if b["status"] != "cancel_requested" {
+		t.Fatalf("status = %v", b["status"])
+	}
+	// coach rejects, booking stays
+	b = coach.do("POST", fmt.Sprintf("/v1/bookings/%d/reject-cancel-request", bid), nil, 200)
+	if b["status"] != "booked" {
+		t.Fatalf("status = %v", b["status"])
+	}
+	// coach cancels with reason; slot is free again at once; student must ack
+	coach.do("POST", fmt.Sprintf("/v1/bookings/%d/cancel", bid), map[string]string{"reason": "體驗課"}, 200)
+	loser.doInto("GET", "/v1/providers/1/slots", nil, 200, &after)
+	if !after[0].Available {
+		t.Fatal("slot should be open after coach cancel")
+	}
+	var today map[string]any
+	winner.doInto("GET", "/v1/today", nil, 200, &today)
+	if n := len(today["action_needed"].([]any)); n != 1 {
+		t.Fatalf("student action_needed = %d, want 1", n)
+	}
+	b = winner.do("POST", fmt.Sprintf("/v1/bookings/%d/ack", bid), nil, 200)
+	if b["status"] != "cancelled" {
+		t.Fatalf("status = %v", b["status"])
+	}
+
+	// loser books the freed slot, class time passes, job completes it
+	loser.do("POST", "/v1/bookings", map[string]int64{"slot_id": first.ID}, 201)
+	*now = first.StartAt.Add(time.Minute)
+	if err := s.RunJobs(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var stats []map[string]any
+	loser.doInto("GET", "/v1/stats/monthly", nil, 200, &stats)
+	if len(stats) != 1 || stats[0]["count"].(float64) != 1 {
+		t.Fatalf("stats = %v", stats)
+	}
+
+	// ending a pairing cancels future bookings and frees slots
+	loser.do("POST", "/v1/bookings", map[string]int64{"slot_id": slots[2].ID}, 201)
+	var pairs []pairing
+	loser.doInto("GET", "/v1/pairings", nil, 200, &pairs)
+	loser.do("DELETE", fmt.Sprintf("/v1/pairings/%d", pairs[0].ID), nil, 204)
+	coach.doInto("GET", "/v1/providers/1/slots", nil, 200, &after)
+	for _, v := range after {
+		if v.ID == slots[2].ID && v.Status != "open" {
+			t.Fatalf("slot after unpair = %s, want open", v.Status)
+		}
+	}
+	loser.do("GET", "/v1/providers/1/slots", nil, 403)
+}
+
+func TestRequireApprovalExpires(t *testing.T) {
+	s, ts, now := setup(t)
+	coach := signup(t, ts.URL, "c1", "Coach", "provider")
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	code := coach.do("GET", "/v1/me/invite", nil, 200)["code"].(string)
+	amy.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
+	coach.do("PATCH", "/v1/provider/settings", map[string]any{"require_approval": true}, 200)
+	coach.do("POST", "/v1/provider/templates", map[string]any{"weekday": 5, "start_time": "08:00", "end_time": "09:00"}, 201)
+	var slots []slotView
+	amy.doInto("GET", "/v1/providers/1/slots", nil, 200, &slots)
+	b := amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": slots[0].ID}, 201)
+	if b["status"] != "pending_approval" {
+		t.Fatalf("status = %v", b["status"])
+	}
+	*now = now.Add(25 * time.Hour) // nobody answered
+	if err := s.RunJobs(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	b = amy.do("GET", fmt.Sprintf("/v1/bookings/%d", int64(b["id"].(float64))), nil, 200)
+	if b["status"] != "cancelled" {
+		t.Fatalf("status after timeout = %v", b["status"])
+	}
+}

@@ -111,9 +111,9 @@ func (t Tokens) IssueAccess(userID int64, now time.Time) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.Secret)
 }
 
-func (t Tokens) ParseAccess(s string) (int64, error) {
+func (t Tokens) ParseAccess(s string, now time.Time) (int64, error) {
 	tok, err := jwt.ParseWithClaims(s, &jwt.RegisteredClaims{}, func(*jwt.Token) (any, error) { return t.Secret, nil },
-		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithTimeFunc(func() time.Time { return now }))
 	if err != nil || !tok.Valid {
 		return 0, ErrInvalidToken
 	}

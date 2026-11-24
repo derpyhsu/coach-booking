@@ -7,6 +7,16 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: coach_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     defaults:
       run:
         working-directory: server
@@ -17,3 +27,5 @@ jobs:
           go-version-file: server/go.mod
       - run: go vet ./...
       - run: go test ./...
+        env:
+          TEST_DATABASE_DSN: root:root@tcp(127.0.0.1:3306)/coach_test?parseTime=true&loc=UTC&multiStatements=true

@@ -51,6 +51,22 @@ func (s *Server) Router() http.Handler {
 			r.Post("/pairings", s.createPairing)
 			r.Get("/pairings", s.listPairings)
 			r.Delete("/pairings/{id}", s.endPairing)
+
+			r.Get("/provider/settings", s.getSettings)
+			r.Patch("/provider/settings", s.patchSettings)
+			r.Get("/provider/templates", s.listTemplates)
+			r.Post("/provider/templates", s.createTemplate)
+			r.Delete("/provider/templates/{id}", s.deleteTemplate)
+			r.Post("/provider/slots", s.createSlot)
+			r.Patch("/provider/slots/{id}", s.patchSlot)
+			r.Get("/providers/{id}/slots", s.providerSlots)
+
+			r.Post("/bookings", s.createBooking)
+			r.Get("/bookings", s.listBookings)
+			r.Get("/bookings/{id}", s.getBooking)
+			r.Post("/bookings/{id}/{action}", s.bookingAction)
+			r.Get("/today", s.today)
+			r.Get("/stats/monthly", s.monthlyStats)
 		})
 	})
 	return r
@@ -78,7 +94,7 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		id, err := s.Tokens.ParseAccess(tok)
+		id, err := s.Tokens.ParseAccess(tok, s.now())
 		if err != nil {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
