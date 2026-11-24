@@ -5,7 +5,9 @@ import { Text, View } from 'react-native';
 
 import { INVITE_PATH, QRCode } from '@/components/qr';
 
-import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, Sheet, SkeletonRows, StateView, Title, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, Heading, ListRow, LoadError, Notice, Row, Screen, ScreenHeader, Sheet, SkeletonRows, Title, type, useAction, usePalette } from '@/components/kit';
+import { enterFade } from '@/components/motion';
+import Animated from 'react-native-reanimated';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -22,6 +24,7 @@ export default function PeopleScreen() {
   const [ending, setEnding] = useState<Pairing | null>(null);
   const [resetting, setResetting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [justPaired, setJustPaired] = useState(false);
   const lookup = useAction();
   const sheet = useAction();
 
@@ -30,6 +33,7 @@ export default function PeopleScreen() {
   const doLookup = (c: string) =>
     lookup.run(async () => {
       setNotice(null);
+      setJustPaired(false);
       setFound(await api<InviteOwner>('GET', `/v1/invites/${encodeURIComponent(c)}`));
     });
 
@@ -42,51 +46,65 @@ export default function PeopleScreen() {
     router.setParams({ code: undefined });
   }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isProvider = me.role === 'provider';
+  const myCode = (
+    <Card>
+      <Heading>{t('myCode')}</Heading>
+      <Text selectable accessibilityLabel={invite.data?.code.split('').join(' ')} style={[type.display, { letterSpacing: 2, color: p.text, fontWeight: '800', fontVariant: ['tabular-nums'] }]}>
+        {invite.data?.code.replace(/(.{4})(?=.)/g, '$1 ') ?? '…'}
+      </Text>
+      <Body sub>{t('myCodeHint')}</Body>
+      <Row>
+        <Button label={t('showQr')} icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => setShowQr(true)} />
+        <Button label={t('resetCode')} kind="secondary" onPress={() => setResetting(true)} />
+      </Row>
+    </Card>
+  );
+  const enterCode = (
+    <Card>
+      <Heading>{t('enterCode')}</Heading>
+      <Button label={t('scanQr')} kind={isProvider ? 'secondary' : 'accent'} icon={{ ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' }} onPress={() => router.push('/scan')} />
+      <Body sub>{t('orEnterCode')}</Body>
+      <Field label={t('inviteCodeLabel')} value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
+      <ErrorText>{lookup.error ? errorText(lookup.error) : null}</ErrorText>
+      <Button label={t('lookUp')} busy={lookup.busy} disabled={cleanCode.length < 6} onPress={() => doLookup(cleanCode)} />
+    </Card>
+  );
+
   return (
     <Screen onRefresh={() => Promise.all([invite.reload(), pairings.reload()])}>
-      <ScreenHeader title={me.role === 'provider' ? t('tabStudents') : t('tabCoaches')} />
-      <Notice>{notice}</Notice>
+      <ScreenHeader title={isProvider ? t('tabStudents') : t('tabCoaches')} />
+      {justPaired && !isProvider ? (
+        <Animated.View entering={enterFade}>
+          <Card>
+            <Notice>{t('paired')}</Notice>
+            <Body>{t('pairedNext')}</Body>
+            <Button label={t('goBook')} kind="accent" icon={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} onPress={() => router.navigate('/schedule')} />
+          </Card>
+        </Animated.View>
+      ) : (
+        <Notice>{notice}</Notice>
+      )}
 
-      <Card>
-        <Heading>{t('myCode')}</Heading>
-        <Text selectable accessibilityLabel={invite.data?.code.split('').join(' ')} style={[type.display, { letterSpacing: 2, color: p.text, fontWeight: '800', fontVariant: ['tabular-nums'] }]}>
-          {invite.data?.code.replace(/(.{4})(?=.)/g, '$1 ') ?? '…'}
-        </Text>
-        <Body sub>{t('myCodeHint')}</Body>
-        <Row>
-          <Button label={t('showQr')} icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => setShowQr(true)} />
-          <Button label={t('resetCode')} kind="secondary" onPress={() => setResetting(true)} />
-        </Row>
-      </Card>
+      {/* a coach shares their code; a student enters one */}
+      {isProvider ? myCode : enterCode}
 
-      <Card>
-        <Heading>{t('enterCode')}</Heading>
-        <Button label={t('scanQr')} kind="accent" icon={{ ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' }} onPress={() => router.push('/scan')} />
-        <Body sub>{t('orEnterCode')}</Body>
-        <Field label={t('inviteCodeLabel')} value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
-        <ErrorText>{lookup.error ? errorText(lookup.error) : null}</ErrorText>
-        <Button
-          label={t('lookUp')}
-          busy={lookup.busy}
-          disabled={cleanCode.length < 6}
-          onPress={() => doLookup(cleanCode)}
-        />
-      </Card>
-
-      <Heading>{me.role === 'provider' ? t('myStudents') : t('myCoachesDefault')}</Heading>
+      <Heading>{isProvider ? t('myStudents') : t('myCoachesDefault')}</Heading>
       {pairings.error ? <LoadError error={pairings.error} onRetry={pairings.reload} /> : null}
       {pairings.loading && !pairings.data ? <SkeletonRows rows={2} /> : null}
-      {pairings.data?.length === 0 && (
-        <StateView kind="empty" title={me.role === 'provider' ? t('noStudents') : t('noCoaches')} />
-      )}
-      {pairings.data?.map((x) => (
-        <Card key={x.id}>
-          <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-            <Body style={{ fontWeight: '600', flex: 1 }}>{x.display_name}</Body>
-            <Button label={t('unpair')} kind="dangerOutline" onPress={() => setEnding(x)} />
-          </Row>
-        </Card>
-      ))}
+      {pairings.data?.length === 0 && <Body sub>{isProvider ? t('noStudents') : t('noCoaches')}</Body>}
+      {pairings.data?.length ? (
+        <View>
+          {pairings.data.map((x, i) => (
+            <ListRow key={x.id} last={i === pairings.data!.length - 1}>
+              <Text style={[type.body, { color: p.text, fontWeight: '600', flex: 1 }]}>{x.display_name}</Text>
+              <Button label={t('unpair')} kind="plain" onPress={() => setEnding(x)} />
+            </ListRow>
+          ))}
+        </View>
+      ) : null}
+
+      {isProvider ? enterCode : <Button label={t('showMyQrToCoach')} kind="plain" icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => setShowQr(true)} />}
 
       {/* confirm pairing */}
       <Sheet visible={found !== null} onClose={() => setFound(null)}>
@@ -103,6 +121,7 @@ export default function PeopleScreen() {
                   setFound(null);
                   setCode('');
                   setNotice(t('paired'));
+                  setJustPaired(true);
                 })
               }
             />

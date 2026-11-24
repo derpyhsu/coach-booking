@@ -62,7 +62,7 @@ export default function TodayScreen() {
             title={t('emptyProviderTitle')}
             message={t('emptyProviderBody')}
             action={t('emptyProviderAction')}
-            onAction={() => router.push('/settings')}
+            onAction={() => router.push({ pathname: '/hours', params: { add: '1' } })}
           />
         ) : (
           <StateView

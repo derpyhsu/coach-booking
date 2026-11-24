@@ -145,10 +145,6 @@ function ProviderSection() {
   const [form, setForm] = useState<{ title: string; cutoff: string; horizon: string; approval: boolean } | null>(null);
   const [saved, setSaved] = useState(false);
   const save = useAction();
-  const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<Template | null>(null);
-  const sheet = useAction();
-  const [tpl, setTpl] = useState({ weekday: 1, start: '19:00', end: '21:00', minutes: '60', location: '' });
 
   useEffect(() => {
     const s = settings.data;
@@ -208,94 +204,10 @@ function ProviderSection() {
       )}
 
       <Heading>{t('weeklySlots')}</Heading>
-      {templates.data?.length === 0 && <Body sub>{t('noTemplates')}</Body>}
-      {templates.data?.map((x) => (
-        <Card key={x.id}>
-          <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-            <View style={{ flex: 1 }}>
-              <Body style={{ fontWeight: '600' }}>
-                {weekdays[x.weekday]} {span(x.start_time, x.end_time, locale)}
-              </Body>
-              <Body sub>
-                {x.slot_minutes} min{x.location ? ` · ${x.location}` : ''}
-              </Body>
-            </View>
-            <Button label={t('delete')} kind="dangerOutline" onPress={() => setRemoving(x)} />
-          </Row>
-        </Card>
-      ))}
-      <Button label={t('addSlots')} kind="secondary" onPress={() => (sheet.setError(null), setAdding(true))} />
-
-      <Sheet visible={adding} onClose={() => setAdding(false)}>
-        <Title>{t('addSlots')}</Title>
-        <Body sub>{t('weekday')}</Body>
-        <Row>
-          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-            <Chip key={d} label={weekdays[d]} selected={tpl.weekday === d} onPress={() => setTpl({ ...tpl, weekday: d })} />
-          ))}
-        </Row>
-        <Row style={{ flexWrap: 'nowrap' }}>
-          <View style={{ flex: 1 }}>
-            <Field label={t('from')} value={tpl.start} onChangeText={(v) => setTpl({ ...tpl, start: v })} placeholder="19:00" maxLength={5} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field label={t('to')} value={tpl.end} onChangeText={(v) => setTpl({ ...tpl, end: v })} placeholder="21:00" maxLength={5} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field
-              label={t('slotMinutes')}
-              value={tpl.minutes}
-              onChangeText={(v) => setTpl({ ...tpl, minutes: v.replace(/\D/g, '') })}
-              keyboardType="number-pad"
-            />
-          </View>
-        </Row>
-        <Field label={t('location')} value={tpl.location} onChangeText={(v) => setTpl({ ...tpl, location: v })} maxLength={100} />
-        <ErrorText>{sheet.error ? errorText(sheet.error) : null}</ErrorText>
-        <Button
-          label={t('save')}
-          busy={sheet.busy}
-          onPress={() =>
-            sheet.run(async () => {
-              await api('POST', '/v1/provider/templates', {
-                weekday: tpl.weekday,
-                start_time: tpl.start.trim(),
-                end_time: tpl.end.trim(),
-                slot_minutes: Number(tpl.minutes) || 60,
-                location: tpl.location.trim() || null,
-              });
-              setAdding(false);
-              await templates.reload();
-            })
-          }
-        />
-        <Button label={t('cancel')} kind="secondary" onPress={() => setAdding(false)} />
-      </Sheet>
-
-      <Sheet visible={removing !== null} onClose={() => setRemoving(null)}>
-        {removing && (
-          <>
-            <Title>
-              {t('delete')} {weekdays[removing.weekday]} {span(removing.start_time, removing.end_time, locale)}
-            </Title>
-            <Notice tone="warn">{t('deleteTemplateConfirm')}</Notice>
-            <ErrorText>{sheet.error ? errorText(sheet.error) : null}</ErrorText>
-            <Button
-              label={t('delete')}
-              kind="danger"
-              busy={sheet.busy}
-              onPress={() =>
-                sheet.run(async () => {
-                  await api('DELETE', `/v1/provider/templates/${removing.id}`);
-                  setRemoving(null);
-                  await templates.reload();
-                })
-              }
-            />
-            <Button label={t('cancel')} kind="secondary" onPress={() => setRemoving(null)} />
-          </>
-        )}
-      </Sheet>
+      <Card>
+        <Body sub>{templates.data?.length ? t('hoursCount', { n: templates.data.length }) : t('noTemplates')}</Body>
+        <Button label={t('manageHours')} kind="secondary" onPress={() => router.push('/hours')} />
+      </Card>
     </>
   );
 }

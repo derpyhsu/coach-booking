@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -9,6 +9,7 @@ import {
   Chip,
   ErrorText,
   Icon,
+  ListRow,
   LoadError,
   Notice,
   Row,
@@ -16,6 +17,7 @@ import {
   ScreenHeader,
   Sheet,
   Skeleton,
+  SkeletonRows,
   SkeletonWeek,
   StateView,
   TOUCH,
@@ -27,12 +29,15 @@ import {
   usePalette,
   type Palette,
 } from '@/components/kit';
-import { Celebrate, enterFade, haptic, PressableScale, usePop } from '@/components/motion';
+import { Celebrate, enterFade, enterItem, haptic, layout, PressableScale, usePop } from '@/components/motion';
 import { api, type Booking, type Pairing, type Slot } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
 import { addDays, dayKey, dayLabel, hhmm, rangeLabel, taipei, weekStart } from '@/lib/time';
 import { useLoad } from '@/lib/use-load';
+import { getItem, setItem } from '@/lib/storage';
+
+const VIEW_KEY = 'bookView';
 
 export default function ScheduleScreen() {
   const me = useMe();
@@ -42,6 +47,15 @@ export default function ScheduleScreen() {
   // the grid hands us its reload, so pulling down refreshes the week too
   const gridReload = useRef<(() => Promise<void>) | null>(null);
   const refresh = () => Promise.all([pairings.reload(), gridReload.current?.()]);
+  // list first: most students just want the next time that works
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  useEffect(() => {
+    getItem(VIEW_KEY).then((v) => (v === 'grid' || v === 'list') && setView(v));
+  }, []);
+  const pickView = (v: 'list' | 'grid') => {
+    setView(v);
+    setItem(VIEW_KEY, v);
+  };
 
   if (me.role === 'provider') {
     return (
@@ -78,7 +92,17 @@ export default function ScheduleScreen() {
               ))}
             </Row>
           )}
-          {providerId !== null && <WeekGrid key={providerId} providerId={providerId} reloadRef={gridReload} />}
+          {/* students choose: a list of the next open times, or the week grid */}
+          <Row style={{ gap: space.xs + 2 }}>
+            <Chip label={t('viewList')} selected={view === 'list'} onPress={() => pickView('list')} />
+            <Chip label={t('viewGrid')} selected={view === 'grid'} onPress={() => pickView('grid')} />
+          </Row>
+          {providerId !== null &&
+            (view === 'list' ? (
+              <SlotList key={`l${providerId}`} providerId={providerId} reloadRef={gridReload} />
+            ) : (
+              <WeekGrid key={providerId} providerId={providerId} reloadRef={gridReload} />
+            ))}
         </>
       )}
     </Screen>
@@ -200,7 +224,7 @@ function WeekGrid({ providerId, reloadRef }: { providerId: number; reloadRef?: M
             title={t('emptyProviderTitle')}
             message={t('emptyProviderBody')}
             action={t('emptyProviderAction')}
-            onAction={() => router.push('/settings')}
+            onAction={() => router.push({ pathname: '/hours', params: { add: '1' } })}
           />
         ) : (
           <StateView kind="empty" title={t('noSlots')} />
@@ -395,5 +419,115 @@ function GridCell({ cell, palette: p, a11y, onPress }: { cell?: Cell; palette: P
         <CellMark kind={cell?.kind} palette={p} name={cell?.slot.client_name} />
       </Animated.View>
     </PressableScale>
+  );
+}
+
+/**
+ * The student's list view: the next open times, grouped by day, nearest
+ * first. One tap opens the same confirmation as the grid.
+ */
+function SlotList({ providerId, reloadRef }: { providerId: number; reloadRef?: MutableRefObject<(() => Promise<void>) | null> }) {
+  const p = usePalette();
+  const { t, weekdays, locale, errorText } = useI18n();
+  const { data, error, loading, reload } = useLoad(() => {
+    const from = new Date();
+    return api<Slot[]>('GET', `/v1/providers/${providerId}/slots?from=${from.toISOString()}&to=${addDays(from, 15).toISOString()}`);
+  }, [providerId]);
+  if (reloadRef) reloadRef.current = reload;
+  const [selected, setSelected] = useState<Slot | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
+  const act = useAction();
+
+  const days = useMemo(() => {
+    const now = Date.now();
+    const m = new Map<string, Slot[]>();
+    for (const s of data ?? []) {
+      if (!s.available || Date.parse(s.start_at) <= now) continue;
+      const k = dayKey(s.start_at);
+      m.set(k, [...(m.get(k) ?? []), s]);
+    }
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [data]);
+
+  const confirm = () =>
+    act.run(async () => {
+      if (!selected) return;
+      const b = await api<Booking>('POST', '/v1/bookings', { slot_id: selected.id });
+      setCelebrate(true);
+      setDone(b.status === 'pending_approval' ? t('requestSent') : t('booked'));
+      setSelected(null);
+      await reload();
+    });
+
+  return (
+    <View style={{ gap: space.sm }}>
+      <Notice>{done}</Notice>
+      {error ? (
+        <LoadError error={error} onRetry={reload} />
+      ) : loading && !data ? (
+        <SkeletonRows rows={5} />
+      ) : days.length === 0 ? (
+        <StateView kind="empty" title={t('noOpenSoon')} />
+      ) : (
+        days.map(([k, slots], di) => (
+          <Animated.View key={k} entering={enterItem(di)} layout={layout}>
+            <Text accessibilityRole="header" style={[type.label, { color: p.text, fontWeight: '700', marginTop: space.sm }]}>
+              {dayLabel(slots[0].start_at, weekdays, locale)}
+            </Text>
+            {slots.map((s, i) => (
+              <ListRow
+                key={s.id}
+                last={i === slots.length - 1}
+                label={`${rangeLabel(s.start_at, s.end_at, weekdays, locale)} ${t('book')}`}
+                onPress={() => (haptic.select(), setDone(null), act.setError(null), setSelected(s))}>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm, width: 120 }}>
+                  <Text style={[num.row, { color: p.text }]}>{hhmm(s.start_at)}</Text>
+                  <Text style={[num.small, { color: p.sub }]}>{t('until', { time: hhmm(s.end_at) })}</Text>
+                </View>
+                <Text numberOfLines={1} style={[type.label, { color: p.sub, fontWeight: '400', flex: 1 }]}>
+                  {s.location ?? ''}
+                </Text>
+                <Text style={[type.label, { color: p.accentText, fontWeight: '700' }]}>{t('book')}</Text>
+              </ListRow>
+            ))}
+          </Animated.View>
+        ))
+      )}
+
+      {celebrate ? <Celebrate label={done ?? undefined} onDone={() => setCelebrate(false)} /> : null}
+
+      <Sheet visible={selected !== null} onClose={() => setSelected(null)}>
+        {selected && (
+          <>
+            <Text accessibilityRole="header" style={[type.title, { color: p.text, fontSize: 19, lineHeight: 26 }]}>
+              {t('confirmBook')}
+            </Text>
+            <View style={{ paddingLeft: space.md - 2, borderLeftWidth: 4, borderLeftColor: p.accent, gap: space.xs }}>
+              <Text style={[type.label, { color: p.sub, fontWeight: '700' }]}>{dayLabel(selected.start_at, weekdays, locale)}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
+                <Text style={[num.big, { color: p.text }]}>{hhmm(selected.start_at)}</Text>
+                <Text style={[num.until, { color: p.sub }]}>{t('until', { time: hhmm(selected.end_at) })}</Text>
+              </View>
+            </View>
+            {selected.location ? (
+              <Row style={{ gap: space.sm + 4, minHeight: TOUCH, borderBottomWidth: 1, borderBottomColor: p.border }}>
+                <Icon name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} color={p.sub} />
+                <Body>{selected.location}</Body>
+              </Row>
+            ) : null}
+            <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <View style={{ flex: 1 }}>
+                <Button label={t('cancel')} kind="secondary" onPress={() => setSelected(null)} />
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button label={t('book')} kind="accent" busy={act.busy} onPress={confirm} />
+              </View>
+            </View>
+          </>
+        )}
+      </Sheet>
+    </View>
   );
 }
