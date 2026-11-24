@@ -114,6 +114,18 @@ func TestBookingFlow(t *testing.T) {
 	bob.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
 	coach.do("POST", "/v1/pairings", map[string]string{"code": code}, 400) // can't pair self
 
+	// a student sees the coach's booking rules; the coach's list doesn't carry them
+	var mine []pairing
+	amy.doInto("GET", "/v1/pairings", nil, 200, &mine)
+	if len(mine) != 1 || mine[0].CancelCutoffHours == nil || *mine[0].CancelCutoffHours != 24 || mine[0].RequireApproval == nil {
+		t.Fatalf("student pairings = %+v, want the coach's rules", mine)
+	}
+	var students []pairing
+	coach.doInto("GET", "/v1/pairings", nil, 200, &students)
+	if len(students) != 2 || students[0].CancelCutoffHours != nil {
+		t.Fatalf("coach pairings = %+v, want no rules", students)
+	}
+
 	// Wednesday 19:00-21:00 Taipei, 60-minute slots
 	coach.do("POST", "/v1/provider/templates", map[string]any{"weekday": 3, "start_time": "19:00", "end_time": "21:00", "slot_minutes": 60}, 201)
 
