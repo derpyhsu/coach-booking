@@ -106,3 +106,15 @@ point the coach to weekly slots and the student to pairing.
 
 System push/pop, sheet slide up, 0.6 to 0.75 opacity on press. No entrance
 animations on list items.
+
+## App icon and splash
+
+- Icon "時段條": three slanted schedule bars on navy; the middle orange bar is
+  your booked slot. Source: `design/icon/concepts.js` (concept B);
+  `node design/icon/render.js B final` (needs Playwright, and `barlow.ttf` next
+  to the script only for concept C) writes all PNGs, which go in
+  `app/assets/images/`.
+- Android adaptive icon: navy background layer, bars on a transparent
+  foreground kept inside the 66dp safe circle; a black monochrome layer for
+  themed icons.
+- Splash: the bars, 200 wide, on navy (#0C1220 in dark mode).
