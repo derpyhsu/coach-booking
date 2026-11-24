@@ -170,7 +170,7 @@ function ProviderSection() {
           <Field label={t('title')} hint={t('titleHint')} value={form.title} onChangeText={(v) => edit({ title: v })} maxLength={20} />
           <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
             <Body style={{ flex: 1 }}>{t('requireApproval')}</Body>
-            <Switch value={form.approval} onValueChange={(v) => edit({ approval: v })} trackColor={{ true: p.primary }} />
+            <Switch value={form.approval} onValueChange={(v) => edit({ approval: v })} accessibilityLabel={t('requireApproval')} trackColor={{ true: p.primary }} />
           </Row>
           <Field
             label={`${t('cutoffHours')}（${t('hoursUnit')}）`}
