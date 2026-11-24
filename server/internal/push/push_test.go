@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -15,7 +16,7 @@ func TestRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if title != "課程已取消" || body != "陳教練 取消了您 11/25（三）19:00 的課，原因：生病。" {
+	if title != "課程已取消" || body != "陳教練 取消了您 11/25（三）19:00 的課，原因請到 App 查看。" {
 		t.Fatalf("got %q / %q", title, body)
 	}
 	_, body, _ = Render("booking.created", "en", Vars{Client: "Amy", StartAt: at})
@@ -28,6 +29,14 @@ func TestRender(t *testing.T) {
 	}
 	if _, _, err := Render("nope", "en", Vars{}); err == nil {
 		t.Fatal("want error for unknown key")
+	}
+	// no template may put the free-text reason on the lock screen
+	for k, m := range templates {
+		for loc, tx := range m {
+			if strings.Contains(tx.body, "{reason}") || strings.Contains(tx.title, "{reason}") {
+				t.Errorf("%s/%s shows the reason", k, loc)
+			}
+		}
 	}
 	// every template has both languages
 	for k, m := range templates {

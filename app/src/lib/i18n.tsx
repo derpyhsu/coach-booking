@@ -181,6 +181,7 @@ const zh = {
   // errors
   err_network: '連不到伺服器，請檢查網路。',
   err_internal: '發生錯誤，請稍後再試。',
+  err_rate_limited: '操作太頻繁了，請等一分鐘再試。',
   err_unauthorized: '請重新登入。',
   err_bad_request: '資料格式不正確。',
   err_invite_not_found: '找不到這個邀請碼。',
@@ -374,6 +375,7 @@ const en: Dict = {
 
   err_network: "Can't reach the server. Check your connection.",
   err_internal: 'Something went wrong. Please try again.',
+  err_rate_limited: 'Too many tries. Please wait a minute and try again.',
   err_unauthorized: 'Please sign in again.',
   err_bad_request: 'Something in the form is not valid.',
   err_invite_not_found: 'That invite code was not found.',

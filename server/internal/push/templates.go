@@ -21,6 +21,8 @@ type text struct{ title, body string }
 
 // Placeholders: {provider} {client} {other} {time} {reason} {count}.
 // Tone: polite (您) but not stiff.
+// Privacy: notifications show on the lock screen, so they never carry the
+// free-text cancellation reason; the app shows it after unlocking.
 var templates = map[string]map[string]text{
 	"booking.created": {
 		"zh-TW": {"新的預約", "{client} 預約了 {time} 的課。"},
@@ -47,12 +49,12 @@ var templates = map[string]map[string]text{
 		"en":    {"Booking cancelled", "{client} cancelled the class on {time}."},
 	},
 	"booking.cancel.cancel_requested": {
-		"zh-TW": {"取消申請", "{client} 申請取消 {time} 的課，原因：{reason}。請決定是否同意。"},
-		"en":    {"Cancellation request", "{client} asked to cancel the class on {time}. Reason: {reason}. Please approve or decline."},
+		"zh-TW": {"取消申請", "{client} 申請取消 {time} 的課，請到 App 查看並決定是否同意。"},
+		"en":    {"Cancellation request", "{client} asked to cancel the class on {time}. Open the app to approve or decline."},
 	},
 	"booking.cancel.provider_cancelled_unacked": {
-		"zh-TW": {"課程已取消", "{provider} 取消了您 {time} 的課，原因：{reason}。"},
-		"en":    {"Class cancelled", "{provider} cancelled your class on {time}. Reason: {reason}."},
+		"zh-TW": {"課程已取消", "{provider} 取消了您 {time} 的課，原因請到 App 查看。"},
+		"en":    {"Class cancelled", "{provider} cancelled your class on {time}. Open the app to see why."},
 	},
 	"booking.approve_cancel_request.cancelled": {
 		"zh-TW": {"取消申請已同意", "{provider} 已同意取消您 {time} 的課。"},

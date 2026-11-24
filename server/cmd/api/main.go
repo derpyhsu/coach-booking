@@ -59,6 +59,7 @@ func main() {
 	}
 	api := &apipkg.Server{DB: db, Tokens: auth.Tokens{Secret: secret, AccessTTL: 15 * time.Minute}, Verifiers: verifiers,
 		Push: push.Expo{AccessToken: os.Getenv("EXPO_ACCESS_TOKEN")}}
+	api.TrustProxy = env("TRUST_PROXY", "") == "1"
 	if v := os.Getenv("CORS_ORIGINS"); v != "" {
 		api.CORSOrigins = strings.Split(v, ",")
 	}

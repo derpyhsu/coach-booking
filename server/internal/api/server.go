@@ -17,6 +17,11 @@ import (
 
 	"github.com/derpyhsu/coach-booking/server/internal/auth"
 	"github.com/derpyhsu/coach-booking/server/internal/push"
+	"github.com/derpyhsu/coach-booking/server/internal/ratelimit"
+	"math"
+	"net"
+	"strconv"
+	"sync"
 )
 
 type Server struct {
@@ -28,7 +33,54 @@ type Server struct {
 	// CORSOrigins lets a browser on these origins call the API
 	// (the Expo web preview during development). Phones don't need it.
 	CORSOrigins []string
+	// TrustProxy: take the client IP from X-Forwarded-For / X-Real-IP. Only
+	// set it when a proxy in front of the API overwrites those headers;
+	// otherwise anyone could fake their IP and dodge the sign-in limit.
+	TrustProxy bool
+
+	limitsOnce sync.Once
+	limits     limits
 }
+
+// limits: per IP for sign-in (nobody is signed in yet), per user after.
+type limits struct {
+	auth, invite, user *ratelimit.Limiter
+}
+
+func (s *Server) rl() *limits {
+	s.limitsOnce.Do(func() {
+		s.limits = limits{
+			auth:   ratelimit.New(20, time.Minute), // sign-in and token refresh, per IP
+			invite: ratelimit.New(10, time.Minute), // invite-code lookups, per user: slows code guessing
+			user:   ratelimit.New(120, time.Minute),
+		}
+	})
+	return &s.limits
+}
+
+// limit refuses with 429 once key(r) has used up its bucket.
+func (s *Server) limit(l func(*limits) *ratelimit.Limiter, key func(*http.Request) string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ok, wait := l(s.rl()).Allow(key(r), s.now())
+			if !ok {
+				w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+				writeErr(w, http.StatusTooManyRequests, "rate_limited")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func clientIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func userKey(r *http.Request) string { return strconv.FormatInt(userID(r), 10) }
 
 func (s *Server) now() time.Time {
 	if s.Now != nil {
@@ -39,15 +91,20 @@ func (s *Server) now() time.Time {
 
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer, s.cors)
+	r.Use(middleware.RequestID)
+	if s.TrustProxy {
+		r.Use(middleware.RealIP)
+	}
+	r.Use(middleware.Logger, middleware.Recoverer, s.cors)
+	authLimit := s.limit(func(l *limits) *ratelimit.Limiter { return l.auth }, clientIP)
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/health", s.health)
-		r.Post("/auth/{provider}", s.login)
-		r.Post("/auth/refresh", s.refresh)
+		r.With(authLimit).Post("/auth/{provider}", s.login)
+		r.With(authLimit).Post("/auth/refresh", s.refresh)
 		r.Post("/auth/logout", s.logout)
 
 		r.Group(func(r chi.Router) {
-			r.Use(s.requireUser)
+			r.Use(s.requireUser, s.limit(func(l *limits) *ratelimit.Limiter { return l.user }, userKey))
 			r.Get("/me", s.getMe)
 			r.Patch("/me", s.patchMe)
 			r.Post("/me/onboarding", s.onboarding)
@@ -55,7 +112,7 @@ func (s *Server) Router() http.Handler {
 			r.Delete("/me/devices", s.deleteDevice)
 			r.Get("/me/invite", s.getInvite)
 			r.Post("/me/invite/reset", s.resetInvite)
-			r.Get("/invites/{code}", s.lookupInvite)
+			r.With(s.limit(func(l *limits) *ratelimit.Limiter { return l.invite }, userKey)).Get("/invites/{code}", s.lookupInvite)
 			r.Post("/pairings", s.createPairing)
 			r.Get("/pairings", s.listPairings)
 			r.Delete("/pairings/{id}", s.endPairing)

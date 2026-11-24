@@ -322,7 +322,7 @@ func TestPushDelivery(t *testing.T) {
 	if m := fp.sent[0]; m.To != "ExponentPushToken[coach]" || m.Title != "新的預約" || m.Body != "Amy 預約了 11/25（三）19:00 的課。" {
 		t.Fatalf("coach push = %+v", m)
 	}
-	if m := fp.sent[1]; m.To != "ExponentPushToken[amy]" || m.Body != "陳教練 cancelled your class on Wed 11/25 19:00. Reason: 生病." {
+	if m := fp.sent[1]; m.To != "ExponentPushToken[amy]" || m.Body != "陳教練 cancelled your class on Wed 11/25 19:00. Open the app to see why." {
 		t.Fatalf("client push = %+v", m)
 	}
 	var n int
@@ -338,4 +338,23 @@ func TestPushDelivery(t *testing.T) {
 	if err := s.DeliverOutbox(t.Context()); err != nil || len(fp.sent) != 2 {
 		t.Fatalf("redelivery: %v %d", err, len(fp.sent))
 	}
+}
+
+func TestRateLimits(t *testing.T) {
+	_, ts, now := setup(t)
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	// guessing invite codes: 10 lookups a minute, then 429
+	for range 10 {
+		amy.do("GET", "/v1/invites/zzzzzzzzzzzz", nil, 404)
+	}
+	amy.do("GET", "/v1/invites/zzzzzzzzzzzz", nil, 429)
+	*now = now.Add(time.Minute)
+	amy.do("GET", "/v1/invites/zzzzzzzzzzzz", nil, 404)
+
+	// sign-in: 20 a minute per IP (the bucket has refilled during the minute above)
+	anon := &client{t: t, base: ts.URL}
+	for range 20 {
+		anon.do("POST", "/v1/auth/dev", map[string]string{"id_token": "dev:x:X"}, 200)
+	}
+	anon.do("POST", "/v1/auth/dev", map[string]string{"id_token": "dev:x:X"}, 429)
 }
