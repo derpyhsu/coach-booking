@@ -21,6 +21,15 @@ li{margin:4px 0}
 .note{background:var(--warn);border-radius:10px;padding:10px 14px;margin:10px 0}
 .sub{color:var(--sub);font-size:14px}
 a{color:inherit}
+label{display:block;font-weight:700;font-size:15px;margin:14px 0 6px}
+label small{font-weight:400;color:var(--sub)}
+input,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1.5px solid var(--border);border-radius:12px;padding:12px 14px}
+input:focus,textarea:focus{outline:none;border-color:var(--accent)}
+textarea{min-height:96px;resize:vertical}
+button{margin:18px 0 8px;width:100%;height:52px;border:0;border-radius:12px;background:#B42318;color:#fff;font-family:inherit;font-weight:700;font-size:16px;cursor:pointer}
+.ok{background:#E3F4EA;color:#10172A;border-radius:10px;padding:12px 14px;margin:14px 0}
+.err{color:#B42318;font-weight:700}
+.hp{position:absolute;left:-9999px}
 </style>
 </head>
 <body>
@@ -37,8 +46,7 @@ a{color:inherit}
     <li>看完說明後，打開「我了解刪除後無法復原」，再點「永久刪除我的帳號」。</li>
   </ol>
   <p>帳號會立刻刪除，所有手機上的登入也會一起失效。</p>
-  {{if .Email}}<h2>沒辦法打開 App？</h2>
-  <p>請用您登入時的 Google 或 LINE 帳號名稱，寫信到 <a href="mailto:{{.Email}}?subject=Delete%20my%20account">{{.Email}}</a>，主旨寫「刪除帳號」。我們會在 7 天內處理並回信。</p>{{end}}
+  <p>沒辦法打開 App？請用<a href="#form">下面的表單</a>申請。</p>
   <h2>會刪除的資料</h2>
   <ul>
     <li>您的名字和 Email</li>
@@ -62,8 +70,7 @@ a{color:inherit}
     <li>Read what happens, switch on “I understand this cannot be undone”, then tap “Delete my account for good”.</li>
   </ol>
   <p>The account is deleted at once, and you are signed out on every phone.</p>
-  {{if .Email}}<h2>Can’t open the app?</h2>
-  <p>Email <a href="mailto:{{.Email}}?subject=Delete%20my%20account">{{.Email}}</a> with the subject “Delete my account” and the name on the Google or LINE account you signed in with. We handle requests within 7 days and reply when done.</p>{{end}}
+  <p>Can’t open the app? Use <a href="#form">the form below</a>.</p>
   <h2>What is deleted</h2>
   <ul>
     <li>Your name and email</li>
@@ -77,6 +84,24 @@ a{color:inherit}
     <li>Past and cancelled classes (date, time, status), because they are also the other person’s history. They no longer show your name, only “Deleted user”.</li>
   </ul>
   <p class="note">This cannot be undone.</p>
+</section>
+<section id="form">
+  <h2>沒辦法打開 App？申請刪除<br><span class="sub">Can’t open the app? Ask us to delete it</span></h2>
+  {{if .Sent}}
+  <p class="ok">已收到您的申請，我們會在 7 天內刪除，完成後會用您留下的聯絡方式通知您。<br>We got your request. We will delete the account within 7 days and let you know if you left a way to reach you.</p>
+  {{else}}
+  <form method="post" action="/delete-account">
+    <label for="account">登入用的 Google 或 LINE 帳號 <small>Google or LINE account you signed in with</small></label>
+    <input id="account" name="account" required maxlength="200" value="{{.Account}}" autocomplete="email" placeholder="amy@gmail.com / LINE 名稱">
+    <label for="contact">想收到處理結果的話，留下聯絡方式 <small>(選填 optional) Where to tell you it is done</small></label>
+    <input id="contact" name="contact" maxlength="200" value="{{.Contact}}" placeholder="Email / LINE ID">
+    <label for="message">想告訴我們的話 <small>(選填 optional) Anything else</small></label>
+    <textarea id="message" name="message" maxlength="2000">{{.Message}}</textarea>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    {{if .Invalid}}<p class="err">請填寫登入用的帳號。Please fill in the account you signed in with.</p>{{end}}
+    <button type="submit">送出刪除申請 Send deletion request</button>
+  </form>
+  {{end}}
 </section>
 </main>
 </body>

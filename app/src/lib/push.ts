@@ -1,5 +1,5 @@
 // Push notifications: permission, registering this phone with the server,
-// and opening the right booking when a notification is tapped.
+// and opening the right booking (or feedback reply) when a notification is tapped.
 //
 // The server sends through Expo's push service, so each phone registers its
 // Expo push token (PUT /v1/me/devices) and removes it on sign-out.
@@ -100,9 +100,13 @@ export function usePushWiring(signedIn: boolean) {
       if (s === 'granted') registerDevice().catch(() => {});
     });
     const open = (r: Notifications.NotificationResponse | null) => {
-      const id = r?.notification.request.content.data?.booking_id;
+      const data = r?.notification.request.content.data;
+      const id = data?.booking_id;
+      const fid = data?.feedback_id;
       if (typeof id === 'number' || typeof id === 'string') {
         router.push({ pathname: '/booking/[id]', params: { id: String(id) } });
+      } else if (typeof fid === 'number' || typeof fid === 'string') {
+        router.push({ pathname: '/feedback/[id]', params: { id: String(fid) } });
       }
     };
     // the tap that launched the app, then taps while it runs

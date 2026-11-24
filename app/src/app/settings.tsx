@@ -1,8 +1,9 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 
 import { Body, Button, Card, Chip, LanguagePicker, ErrorText, Field, Heading, Notice, Row, Screen, Sheet, Title, useAction, usePalette } from '@/components/kit';
-import { api, type Locale, type MonthCount, type ProviderSettings, type Template } from '@/lib/api';
+import { api, type FeedbackThread, type Locale, type MonthCount, type ProviderSettings, type Template } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe, useSession } from '@/lib/session';
 import { span } from '@/lib/time';
@@ -18,6 +19,8 @@ export default function SettingsScreen() {
   const profile = useAction();
   const [savedProfile, setSavedProfile] = useState(false);
   const stats = useLoad(() => api<MonthCount[]>('GET', '/v1/stats/monthly'));
+  const feedback = useLoad(() => api<FeedbackThread[]>('GET', '/v1/me/feedback'));
+  const unread = feedback.data?.filter((f) => f.unread).length ?? 0;
 
   const changeLocale = (l: Locale) => {
     setLocale(l);
@@ -68,6 +71,13 @@ export default function SettingsScreen() {
         ) : (
           <Body sub>{t('noStats')}</Body>
         )}
+      </Card>
+
+      <Heading>{t('feedback')}</Heading>
+      <Card>
+        <Body sub>{t('feedbackIntro')}</Body>
+        {unread > 0 ? <Notice>{t('feedbackUnread', { n: unread })}</Notice> : null}
+        <Button label={t('feedbackOpen')} kind="secondary" onPress={() => router.push('/feedback')} />
       </Card>
 
       <View style={{ height: 8 }} />

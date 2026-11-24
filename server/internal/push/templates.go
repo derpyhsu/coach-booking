@@ -76,6 +76,10 @@ var templates = map[string]map[string]text{
 		"zh-TW": {"配對已解除", "{other} 已刪除帳號，之後的 {count} 堂課已一併取消。"},
 		"en":    {"Connection ended", "{other} deleted their account. {count} upcoming classes were cancelled."},
 	},
+	"feedback.replied": {
+		"zh-TW": {"意見回饋有新回覆", "我們回覆了您的意見回饋，請到 App 查看。"},
+		"en":    {"New reply to your feedback", "We replied to your feedback. Open the app to read it."},
+	},
 	"pairing.ended.with_bookings": {
 		"zh-TW": {"配對已解除", "{other} 已與您解除配對，之後的 {count} 堂課已一併取消。"},
 		"en":    {"Connection ended", "{other} ended the connection with you. {count} upcoming classes were cancelled."},

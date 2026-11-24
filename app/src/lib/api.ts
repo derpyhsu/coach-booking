@@ -29,6 +29,18 @@ export type BookingAction =
   | 'reject_cancel_request'
   | 'ack';
 
+export type FeedbackMessage = { from_team: boolean; body: string; created_at: string };
+export type FeedbackThread = {
+  id: number;
+  kind: 'feedback' | 'deletion_request';
+  status: 'open' | 'closed';
+  /** we answered and they have not looked yet */
+  unread: boolean;
+  created_at: string;
+  updated_at: string;
+  messages: FeedbackMessage[];
+};
+
 export type Booking = {
   id: number;
   slot_id: number;

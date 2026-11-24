@@ -6,9 +6,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -32,13 +35,14 @@ func setup(t *testing.T) (*Server, *httptest.Server, *time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	down, _ := migrations.FS.ReadFile("0001_init.down.sql")
-	up, _ := migrations.FS.ReadFile("0001_init.up.sql")
-	if _, err := db.Exec(string(down)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(string(up)); err != nil {
-		t.Fatal(err)
+	downs, _ := fs.Glob(migrations.FS, "*.down.sql")
+	ups, _ := fs.Glob(migrations.FS, "*.up.sql") // sorted: 0001, 0002, ...
+	slices.Reverse(downs)
+	for _, f := range append(downs, ups...) {
+		q, _ := migrations.FS.ReadFile(f)
+		if _, err := db.Exec(string(q)); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
 	}
 	now := time.Date(2026, 11, 23, 2, 0, 0, 0, time.UTC) // Monday 10:00 Taipei
 	s := &Server{
@@ -438,15 +442,98 @@ func TestDeleteAccount(t *testing.T) {
 
 func TestDeleteAccountPage(t *testing.T) {
 	s, ts, _ := setup(t)
-	s.SupportEmail = "help@example.com"
-	resp, err := http.Get(ts.URL + "/delete-account")
-	if err != nil {
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(path string) string {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(resp.Body)
+		if resp.StatusCode != 200 {
+			t.Fatalf("GET %s = %d", path, resp.StatusCode)
+		}
+		return buf.String()
+	}
+	if page := get("/delete-account"); !strings.Contains(page, "刪除帳號") || !strings.Contains(page, `name="account"`) {
+		t.Fatalf("page = %.300s", page)
+	}
+	post := func(form url.Values, want int) {
+		resp, err := noRedirect.PostForm(ts.URL+"/delete-account", form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("POST %v = %d, want %d", form, resp.StatusCode, want)
+		}
+	}
+	post(url.Values{"account": {""}}, 400)
+	post(url.Values{"account": {"amy@gmail.com"}, "contact": {"amy@gmail.com"}}, 303)
+	post(url.Values{"account": {"bot"}, "website": {"spam.example"}}, 303) // honeypot: dropped
+	if !strings.Contains(get("/delete-account?sent=1"), "已收到") {
+		t.Fatal("no thank-you note")
+	}
+
+	// it lands in the inbox, where the team sees it
+	s.AdminToken = "admin-secret"
+	admin := &client{t: t, base: ts.URL, token: "admin-secret"}
+	var list []feedbackThread
+	admin.doInto("GET", "/v1/admin/feedback", nil, 200, &list)
+	if len(list) != 1 || list[0].Kind != "deletion_request" || *list[0].Account != "amy@gmail.com" || *list[0].Contact != "amy@gmail.com" {
+		t.Fatalf("inbox = %+v", list)
+	}
+	(&client{t: t, base: ts.URL, token: "wrong"}).do("GET", "/v1/admin/feedback", nil, 401)
+}
+
+func TestFeedbackInbox(t *testing.T) {
+	s, ts, _ := setup(t)
+	fp := &fakePush{}
+	s.Push = fp
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	bob := signup(t, ts.URL, "s2", "Bob", "client")
+	amy.do("PUT", "/v1/me/devices", map[string]string{"expo_token": "ExponentPushToken[amy]", "platform": "android"}, 204)
+
+	// no admin token configured: the admin API is not there at all
+	(&client{t: t, base: ts.URL, token: ""}).do("GET", "/v1/admin/feedback", nil, 404)
+	s.AdminToken = "admin-secret"
+	admin := &client{t: t, base: ts.URL, token: "admin-secret"}
+
+	amy.do("POST", "/v1/me/feedback", map[string]string{"message": "  "}, 400)
+	id := int64(amy.do("POST", "/v1/me/feedback", map[string]string{"message": "可以加月曆同步嗎？", "platform": "android"}, 201)["id"].(float64))
+	bob.do("POST", fmt.Sprintf("/v1/me/feedback/%d/messages", id), map[string]string{"message": "hi"}, 404) // not his
+
+	admin.do("POST", fmt.Sprintf("/v1/admin/feedback/%d/reply", id), map[string]string{"message": "謝謝，已經排進計畫了！"}, 204)
+	var mine []feedbackThread
+	amy.doInto("GET", "/v1/me/feedback", nil, 200, &mine)
+	if len(mine) != 1 || !mine[0].Unread || len(mine[0].Messages) != 2 || !mine[0].Messages[1].FromTeam {
+		t.Fatalf("amy's inbox = %+v", mine)
+	}
+	if err := s.DeliverOutbox(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
-	var buf bytes.Buffer
-	_, _ = buf.ReadFrom(resp.Body)
-	if resp.StatusCode != 200 || !strings.Contains(buf.String(), "mailto:help@example.com") || !strings.Contains(buf.String(), "刪除帳號") {
-		t.Fatalf("page = %d %.200s", resp.StatusCode, buf.String())
+	if len(fp.sent) != 1 || fp.sent[0].Title != "意見回饋有新回覆" || strings.Contains(fp.sent[0].Body, "計畫") {
+		t.Fatalf("push = %+v", fp.sent)
+	}
+	amy.do("POST", fmt.Sprintf("/v1/me/feedback/%d/read", id), nil, 204)
+	admin.do("POST", fmt.Sprintf("/v1/admin/feedback/%d/close", id), nil, 204)
+	amy.do("POST", fmt.Sprintf("/v1/me/feedback/%d/messages", id), map[string]string{"message": "太好了"}, 204)
+	amy.doInto("GET", "/v1/me/feedback", nil, 200, &mine)
+	if mine[0].Unread || mine[0].Status != "open" || len(mine[0].Messages) != 3 {
+		t.Fatalf("after reply back = %+v", mine[0])
+	}
+	var bobs []feedbackThread
+	bob.doInto("GET", "/v1/me/feedback", nil, 200, &bobs)
+	if len(bobs) != 0 {
+		t.Fatal("bob sees amy's feedback")
+	}
+
+	// deleting the account takes the inbox with it
+	amy.do("DELETE", "/v1/me", map[string]string{"confirm": "delete"}, 204)
+	var n int
+	_ = s.DB.QueryRow(`SELECT COUNT(*) FROM feedback_threads`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d threads left after delete", n)
 	}
 }

@@ -56,6 +56,8 @@ function Routes() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="booking/[id]" options={{ title: t('bookingDetail') }} />
         <Stack.Screen name="settings" options={{ title: t('accountAndSettings') }} />
+        <Stack.Screen name="feedback/index" options={{ title: t('feedback') }} />
+        <Stack.Screen name="feedback/[id]" options={{ title: t('feedbackThread') }} />
         <Stack.Screen name="scan" options={{ title: t('scanTitle'), presentation: 'fullScreenModal', headerTransparent: true, headerTintColor: '#FFFFFF' }} />
         <Stack.Screen name="invite/[code]" options={{ headerShown: false }} />
       </Stack.Protected>

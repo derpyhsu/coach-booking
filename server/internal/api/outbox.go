@@ -248,6 +248,9 @@ func (s *Server) buildPush(ctx context.Context, o outboxRow) (push.Message, []st
 			key = "pairing.ended.with_bookings"
 		}
 	}
+	if fid := payloadInt(o.payload, "feedback_id"); fid > 0 {
+		data["feedback_id"] = fid
+	}
 	title, body, err := push.Render(key, locale, v)
 	if err != nil {
 		return push.Message{}, nil, permanentErr{err}

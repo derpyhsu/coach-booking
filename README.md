@@ -38,4 +38,19 @@ curl localhost:8080/v1/health                      # {"status":"ok"}
 | `EXPO_ACCESS_TOKEN` | 選填。只有在 Expo 開啟「加強推播安全」時才需要 |
 | `CORS_ORIGINS` | 開發用。允許哪些網址的瀏覽器呼叫 API，例如 `http://localhost:8081`（App 的網頁預覽） |
 | `TRUST_PROXY=1` | 伺服器前面有反向代理（負載平衡器）並會改寫 `X-Forwarded-For` 時才設定。用來取得使用者真實 IP，給登入次數限制使用 |
-| `SUPPORT_EMAIL` | 選填。顯示在公開的刪除帳號頁（`/delete-account`），給打不開 App 的人寫信申請刪除。Google Play 上架時要填這一頁的網址 |
+| `ADMIN_TOKEN` | 選填。回覆意見回饋用的管理密碼（請用一長串隨機字），沒設定時管理 API 不存在。用法見下方「回覆意見回饋」 |
+
+## 回覆意見回饋
+
+使用者在 App「帳號與設定 › 意見回饋」留言，或在公開網頁 `/delete-account` 申請刪除帳號，都會進到同一個回饋信箱。目前還沒有管理畫面，先用 API 回覆（`$API` 是伺服器網址）：
+
+```bash
+# 看還沒處理完的回饋
+curl -H "Authorization: Bearer $ADMIN_TOKEN" $API/v1/admin/feedback
+# 回覆第 12 則：使用者會收到推播，並在 App 裡看到回覆
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"message":"謝謝您的建議！"}' $API/v1/admin/feedback/12/reply
+# 處理完畢（使用者再留言會自動重新打開）
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" $API/v1/admin/feedback/12/close
+```
+
+網頁來的刪除申請（`kind: deletion_request`）沒有登入身分，要依 `account` 找到使用者後手動刪除，並用 `contact` 通知對方。

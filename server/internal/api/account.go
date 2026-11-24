@@ -5,8 +5,8 @@ import "net/http"
 // DELETE /v1/me  {"confirm": "delete"}: deletes the signed-in account.
 //
 // What goes: sign-in links (so the same Google or LINE account can start
-// fresh), sessions, phones, invite codes, the name and email, and free text
-// this user wrote (cancel reasons). Every connection ends, upcoming classes
+// fresh), sessions, phones, invite codes, the name and email, the feedback inbox,
+// and free text this user wrote (cancel reasons). Every connection ends, upcoming classes
 // with those people are cancelled and the other side gets a push. A coach's
 // weekly hours stop and their unbooked future slots close.
 //
@@ -89,6 +89,9 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 		{`UPDATE invite_codes SET revoked_at = ? WHERE owner_user_id = ? AND revoked_at IS NULL`, []any{s.now(), me}},
 		// pushes still waiting for this account
 		{`DELETE FROM outbox WHERE recipient_user_id = ? AND sent_at IS NULL`, []any{me}},
+		// their feedback inbox
+		{`DELETE m FROM feedback_messages m JOIN feedback_threads t ON t.id = m.thread_id WHERE t.user_id = ?`, []any{me}},
+		{`DELETE FROM feedback_threads WHERE user_id = ?`, []any{me}},
 		// free text this user wrote
 		{`UPDATE bookings SET cancel_reason = NULL WHERE cancelled_by = ?`, []any{me}},
 		{`UPDATE booking_events SET reason = NULL WHERE actor_user_id = ?`, []any{me}},

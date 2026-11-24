@@ -37,9 +37,8 @@ type Server struct {
 	// set it when a proxy in front of the API overwrites those headers;
 	// otherwise anyone could fake their IP and dodge the sign-in limit.
 	TrustProxy bool
-	// SupportEmail is shown on the public delete-account page for people
-	// who can no longer open the app. Empty: that part is left out.
-	SupportEmail string
+	// AdminToken guards /v1/admin (answering feedback). Empty: no admin API.
+	AdminToken string
 
 	limitsOnce sync.Once
 	limits     limits
@@ -101,17 +100,29 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.Logger, middleware.Recoverer, s.cors)
 	authLimit := s.limit(func(l *limits) *ratelimit.Limiter { return l.auth }, clientIP)
 	r.Get("/delete-account", s.deleteAccountPage)
+	r.With(authLimit).Post("/delete-account", s.deleteAccountRequest)
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/health", s.health)
 		r.With(authLimit).Post("/auth/{provider}", s.login)
 		r.With(authLimit).Post("/auth/refresh", s.refresh)
 		r.Post("/auth/logout", s.logout)
 
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(authLimit, s.requireAdmin)
+			r.Get("/feedback", s.adminListFeedback)
+			r.Post("/feedback/{id}/reply", s.adminReply)
+			r.Post("/feedback/{id}/close", s.adminClose)
+		})
+
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireUser, s.limit(func(l *limits) *ratelimit.Limiter { return l.user }, userKey))
 			r.Get("/me", s.getMe)
 			r.Patch("/me", s.patchMe)
 			r.Delete("/me", s.deleteMe)
+			r.Get("/me/feedback", s.listMyFeedback)
+			r.Post("/me/feedback", s.postFeedback)
+			r.Post("/me/feedback/{id}/messages", s.postFeedbackMessage)
+			r.Post("/me/feedback/{id}/read", s.readFeedback)
 			r.Post("/me/onboarding", s.onboarding)
 			r.Put("/me/devices", s.putDevice)
 			r.Delete("/me/devices", s.deleteDevice)
