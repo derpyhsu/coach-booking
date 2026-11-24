@@ -104,8 +104,33 @@ point the coach to weekly slots and the student to pairing.
 
 ## Motion
 
-System push/pop, sheet slide up, 0.6 to 0.75 opacity on press. No entrance
-animations on list items.
+Everything that changes moves a little, so the app feels responsive, but
+nothing makes you wait. All motion lives in `app/src/components/motion.tsx`.
+
+- **Durations:** fast 120ms (press), base 220ms (enter, state change), slow
+  380ms (logo, hero). Curve: decelerate `bezier(0.2, 0, 0, 1)`; springs for
+  things the finger touched.
+- **Press:** every tappable thing (`PressableScale`) dips to 0.97 (cards and
+  rows 0.98, small round buttons and grid cells 0.9) and springs back.
+- **Enter:** list rows rise in with a 40ms stagger (capped at 6), sections fade
+  in, the week grid cross-fades when the week changes. Items that leave fade
+  out and their neighbours slide into place.
+- **State:** a grid cell pops when it becomes booked, open or closed; the
+  selected tab icon hops and its orange dash grows in; skeletons breathe.
+- **Hero:** the orange start line sweeps in from the right, then the time
+  rises into place.
+- **Logo:** on a cold start the native splash hands over to a navy intro where
+  the two white bars dash in and the orange bar lands last with a small
+  overshoot, then the app fades in (about 1.1s in total). The login screen
+  plays the same mark once.
+- **Haptics:** selection tick on tabs, chips, week arrows and grid cells;
+  success on a booking or answer that went through; warning before a
+  cancellation. Nothing else buzzes. (No haptics on web.)
+- **Reduce motion:** Reanimated's default `ReduceMotion.System` turns all of
+  this into instant changes when the phone asks for less motion, and the logo
+  intro is skipped.
+- Animations run on the UI thread (Reanimated). No JS timers or
+  `useNativeDriver: false`.
 
 ## App icon and splash
 

@@ -1,4 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
+
+import { haptic } from '@/components/motion';
 import { useState } from 'react';
 
 import { StatusBadge } from '@/components/booking-card';
@@ -47,6 +49,7 @@ export default function BookingDetail() {
     run(async () => {
       const updated = await api<Booking>('POST', `/v1/bookings/${b.id}/${actionPath(a)}`, reason.trim() ? { reason: reason.trim() } : undefined);
       setData(updated);
+      haptic.success();
       setSheet(null);
       setReason('');
     });
@@ -54,7 +57,10 @@ export default function BookingDetail() {
   const onPress = (a: BookingAction) => {
     setError(null);
     // cancelling always gets a confirmation sheet; the rest act at once
-    if (a === 'cancel') setSheet(a);
+    if (a === 'cancel') {
+      haptic.warn();
+      setSheet(a);
+    }
     else doAction(a);
   };
 

@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
 import type { SymbolViewProps } from 'expo-symbols';
 import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { actionPath, api, type Booking, type BookingAction, type BookingStatus } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
 import { dayLabel, hhmm, rangeLabel } from '@/lib/time';
 
+import { enterItem, exitFade, haptic, layout } from './motion';
 import { Button, ErrorText, Icon, ListRow, num, radius, space, type, useAction, usePalette } from './kit';
 
 const statusIcon: Record<BookingStatus, SymbolViewProps['name']> = {
@@ -64,12 +66,13 @@ function TimeStack({ b, showDay }: { b: Booking; showDay?: boolean }) {
 }
 
 /** One booking in a hairline list. Only a status that needs noticing gets a pill. */
-export function BookingRow({ b, last, showDay }: { b: Booking; last?: boolean; showDay?: boolean }) {
+export function BookingRow({ b, last, showDay, index = 0 }: { b: Booking; last?: boolean; showDay?: boolean; index?: number }) {
   const me = useMe();
   const p = usePalette();
   const { t, weekdays, locale } = useI18n();
   const other = me.role === 'provider' ? b.client_name : b.provider_name;
   return (
+    <Animated.View entering={enterItem(index)} layout={layout}>
     <ListRow
       last={last}
       label={`${rangeLabel(b.start_at, b.end_at, weekdays, locale)} ${t('withPerson', { name: other })}`}
@@ -86,6 +89,7 @@ export function BookingRow({ b, last, showDay }: { b: Booking; last?: boolean; s
         </Text>
       ) : null}
     </ListRow>
+    </Animated.View>
   );
 }
 
@@ -94,7 +98,7 @@ export function BookingRow({ b, last, showDay }: { b: Booking; last?: boolean; s
  * common case never needs a second screen. Cancelling still goes through
  * the detail screen, where the reason is typed.
  */
-export function ActionItem({ b, last, onDone }: { b: Booking; last?: boolean; onDone: () => void }) {
+export function ActionItem({ b, last, onDone, index = 0 }: { b: Booking; last?: boolean; onDone: () => void; index?: number }) {
   const me = useMe();
   const p = usePalette();
   const { t, titleOf, errorText } = useI18n();
@@ -110,10 +114,15 @@ export function ActionItem({ b, last, onDone }: { b: Booking; last?: boolean; on
   const run = (a: BookingAction) =>
     act.run(async () => {
       await api('POST', `/v1/bookings/${b.id}/${actionPath(a)}`);
+      haptic.success();
       onDone();
     });
   return (
-    <View style={{ paddingVertical: space.md - 2, gap: space.sm + 2, borderBottomWidth: last ? 0 : 1, borderBottomColor: p.border }}>
+    <Animated.View
+      entering={enterItem(index)}
+      exiting={exitFade}
+      layout={layout}
+      style={{ paddingVertical: space.md - 2, gap: space.sm + 2, borderBottomWidth: last ? 0 : 1, borderBottomColor: p.border }}>
       <ListRow last onPress={() => openDetail(b)} label={headline}>
         <TimeStack b={b} showDay />
         <View style={{ flex: 1 }}>
@@ -133,6 +142,6 @@ export function ActionItem({ b, last, onDone }: { b: Booking; last?: boolean; on
           ))}
         </View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }

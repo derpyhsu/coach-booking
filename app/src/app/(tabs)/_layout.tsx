@@ -1,14 +1,31 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import type { ColorValue } from 'react-native';
+import { View, type ColorValue } from 'react-native';
+import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePalette } from '@/components/kit';
+import { dur, ease, haptic, usePop } from '@/components/motion';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
 
 function icon(name: SymbolViewProps['name']) {
-  return ({ color }: { color: ColorValue }) => <SymbolView name={name} tintColor={color as string} size={24} />;
+  return ({ color, focused }: { color: ColorValue; focused: boolean }) => <TabIcon name={name} color={color as string} focused={focused} />;
+}
+
+/** The selected tab's icon gives a small hop, with an orange dash underneath. */
+function TabIcon({ name, color, focused }: { name: SymbolViewProps['name']; color: string; focused: boolean }) {
+  const p = usePalette();
+  const pop = usePop(focused);
+  const dash = useAnimatedStyle(() => ({ transform: [{ scaleX: withTiming(focused ? 1 : 0, { duration: dur.base, easing: ease }) }] }), [focused]);
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Animated.View style={focused ? pop : undefined}>
+        <SymbolView name={name} tintColor={color} size={24} />
+      </Animated.View>
+      <Animated.View style={[{ position: 'absolute', bottom: -6, width: 16, height: 3, borderRadius: 2, backgroundColor: p.accent }, dash]} />
+    </View>
+  );
 }
 
 export default function TabsLayout() {
@@ -18,6 +35,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   return (
     <Tabs
+      screenListeners={{ tabPress: () => haptic.select() }}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: p.text,

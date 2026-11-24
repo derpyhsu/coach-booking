@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import {
   Body,
@@ -25,6 +26,7 @@ import {
   usePalette,
   type Palette,
 } from '@/components/kit';
+import { enterFade, haptic, PressableScale, usePop } from '@/components/motion';
 import { api, type Booking, type Pairing, type Slot } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -128,6 +130,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
   }, [data, isProvider]);
 
   const onCell = (c: Cell) => {
+    haptic.select();
     setDone(null);
     act.setError(null);
     if (c.slot.booking_id && (c.kind === 'mine' || c.kind === 'booked' || c.kind === 'held')) {
@@ -144,6 +147,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
         await api('PATCH', `/v1/provider/slots/${selected.slot.id}`, { status: selected.kind === 'closed' ? 'open' : 'closed' });
       } else {
         const b = await api<Booking>('POST', '/v1/bookings', { slot_id: selected.slot.id });
+        haptic.success();
         setDone(b.status === 'pending_approval' ? t('requestSent') : t('booked'));
       }
       setSelected(null);
@@ -196,7 +200,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
           <StateView kind="empty" title={t('noSlots')} />
         )
       ) : (
-        <View style={{ gap: GAP }}>
+        <Animated.View key={week} entering={enterFade} style={{ gap: GAP }}>
           <View style={{ flexDirection: 'row', gap: GAP }}>
             <View style={{ width: TIME_COL }} />
             {days.map((d) => {
@@ -229,7 +233,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
               })}
             </View>
           ))}
-        </View>
+        </Animated.View>
       )}
 
       <Row style={{ gap: space.md - 4 }}>
@@ -282,13 +286,17 @@ function WeekGrid({ providerId }: { providerId: number }) {
 function WeekArrow({ dir, label, disabled, onPress }: { dir: 'prev' | 'next'; label: string; disabled: boolean; onPress: () => void }) {
   const p = usePalette();
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
+      scaleTo={0.9}
+      style={{
         width: TOUCH,
         height: TOUCH,
         borderRadius: radius.pill,
@@ -297,13 +305,13 @@ function WeekArrow({ dir, label, disabled, onPress }: { dir: 'prev' | 'next'; la
         backgroundColor: p.card,
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: disabled ? 0.35 : pressed ? 0.6 : 1,
-      })}>
+        opacity: disabled ? 0.35 : 1,
+      }}>
       <Icon
         name={dir === 'prev' ? { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' } : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
         color={p.text}
       />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -360,25 +368,24 @@ function CellMark({ kind, palette: p, small, name }: { kind?: Kind; palette: Pal
 
 function GridCell({ cell, palette: p, a11y, onPress }: { cell?: Cell; palette: Palette; a11y?: string; onPress?: () => void }) {
   const tappable = !!cell && !['unavailable', 'past'].includes(cell.kind);
+  // the cell pops when its state changes (booked, opened, closed)
+  const pop = usePop(cell?.kind);
   return (
-    <Pressable
+    <PressableScale
       disabled={!tappable}
       onPress={onPress}
       accessibilityRole={tappable ? 'button' : undefined}
       accessibilityLabel={a11y}
-      style={({ pressed }) => [
-        {
-          flex: 1,
-          height: TOUCH,
-          borderRadius: radius.sm,
-          alignItems: 'center',
-          justifyContent: 'center',
-          paddingHorizontal: 2,
-          opacity: pressed ? 0.6 : 1,
-        },
-        cellStyle(cell?.kind, p),
-      ]}>
-      <CellMark kind={cell?.kind} palette={p} name={cell?.slot.client_name} />
-    </Pressable>
+      scaleTo={0.9}
+      style={{ flex: 1, height: TOUCH }}>
+      <Animated.View
+        style={[
+          { flex: 1, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+          cellStyle(cell?.kind, p),
+          pop,
+        ]}>
+        <CellMark kind={cell?.kind} palette={p} name={cell?.slot.client_name} />
+      </Animated.View>
+    </PressableScale>
   );
 }

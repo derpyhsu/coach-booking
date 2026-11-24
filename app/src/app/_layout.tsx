@@ -1,8 +1,10 @@
 import { BarlowCondensed_700Bold_Italic, BarlowCondensed_800ExtraBold_Italic, useFonts } from '@expo-google-fonts/barlow-condensed';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { useEffect, useState } from 'react';
+import { useColorScheme, View } from 'react-native';
+
+import { Intro } from '@/components/motion';
 
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { SessionProvider, useSession } from '@/lib/session';
@@ -34,11 +36,13 @@ function Routes() {
     if (!loading) SplashScreen.hideAsync();
   }, [loading]);
 
+  const [intro, setIntro] = useState(true);
   if (loading) return null;
   const signedIn = state.status === 'signedIn';
   const ready = signedIn && !!me?.role;
 
   return (
+    <View style={{ flex: 1 }}>
     <Stack screenOptions={{ headerBackTitle: t('back') }}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -52,5 +56,8 @@ function Routes() {
         <Stack.Screen name="settings" options={{ title: t('accountAndSettings') }} />
       </Stack.Protected>
     </Stack>
+      {/* the logo plays once on a cold start, over the first screen */}
+      {intro ? <Intro onFinish={() => setIntro(false)} /> : null}
+    </View>
   );
 }

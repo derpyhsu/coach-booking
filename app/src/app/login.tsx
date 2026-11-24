@@ -1,20 +1,24 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useColorScheme, View } from 'react-native';
 
 import { Body, Button, Card, ErrorText, Field, Heading, Row, Screen, Title, Chip, useAction } from '@/components/kit';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { LogoMark } from '@/components/motion';
 
 export default function Login() {
   const { t, errorText, locale, setLocale } = useI18n();
   const { signIn } = useSession();
+  const scheme = useColorScheme();
   const [sub, setSub] = useState('');
   const [name, setName] = useState('');
   const { busy, error, run } = useAction();
 
   return (
     <Screen>
-      <View style={{ height: 32 }} />
+      <View style={{ height: 24 }} />
+      <LogoMark size={88} light={scheme !== 'dark'} />
+      <View style={{ height: 8 }} />
       <Title>{t('appName')}</Title>
       <Body sub>{t('loginSubtitle')}</Body>
 

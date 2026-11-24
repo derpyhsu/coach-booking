@@ -22,6 +22,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
 
+import Animated from 'react-native-reanimated';
+import { enterFade, haptic, PressableScale, usePulse, useSlideIn } from './motion';
+
 /** 8pt grid (4 for fine adjustments). */
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
 export const radius = { sm: 8, md: 12, lg: 16, pill: 999 } as const;
@@ -188,9 +191,9 @@ export function Card({
   const inner = <View style={[styles.card, { backgroundColor: p.card, borderColor: p.border }, style]}>{children}</View>;
   if (!onPress) return inner;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.98}>
       {inner}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -216,16 +219,13 @@ export function Button({
   const fg = { primary: p.onPrimary, accent: p.onAccent, secondary: p.text, danger: p.onDanger, plain: p.text }[kind];
   const off = disabled || busy;
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       disabled={off}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: bg, borderColor: kind === 'secondary' ? p.outline : bg, opacity: off ? 0.45 : pressed ? 0.75 : 1 },
-      ]}>
+      style={[styles.button, { backgroundColor: bg, borderColor: kind === 'secondary' ? p.outline : bg, opacity: off && !busy ? 0.45 : 1 }]}>
       {busy ? (
         <ActivityIndicator color={fg} />
       ) : (
@@ -234,7 +234,7 @@ export function Button({
           <Text style={[type.bodyStrong, { color: fg }]}>{label}</Text>
         </>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -275,14 +275,17 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   const p = usePalette();
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
-      onPress={onPress}
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
       style={[styles.chip, { backgroundColor: selected ? p.primary : p.card, borderColor: selected ? p.primary : p.outline }]}>
       {selected ? <Icon name={{ ios: 'checkmark', android: 'check', web: 'check' }} color={p.onPrimary} size={16} /> : null}
       <Text style={[type.label, { color: selected ? p.onPrimary : p.text }]}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -294,12 +297,12 @@ export function ErrorText({ children }: { children: ReactNode }) {
   const p = usePalette();
   if (!children) return null;
   return (
-    <Row style={{ flexWrap: 'nowrap', gap: space.xs + 2 }}>
+    <Animated.View entering={enterFade} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 }}>
       <Icon name={{ ios: 'exclamationmark.circle', android: 'error', web: 'error' }} color={p.danger} size={18} />
       <Text accessibilityLiveRegion="polite" style={[type.label, { color: p.danger, flex: 1 }]}>
         {children}
       </Text>
-    </Row>
+    </Animated.View>
   );
 }
 
@@ -309,7 +312,8 @@ export function Notice({ children, tone = 'ok' }: { children: ReactNode; tone?: 
   if (!children) return null;
   const fg = tone === 'ok' ? p.ok : p.warn;
   return (
-    <View
+    <Animated.View
+      entering={enterFade}
       accessibilityLiveRegion="polite"
       style={{ backgroundColor: tone === 'ok' ? p.card : p.warnSoft, borderWidth: tone === 'ok' ? 1.5 : 0, borderColor: p.outline, padding: space.md - 4, borderRadius: radius.md, flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
       <Icon
@@ -317,7 +321,7 @@ export function Notice({ children, tone = 'ok' }: { children: ReactNode; tone?: 
         color={fg}
       />
       <Text style={[type.body, { color: p.text, flex: 1 }]}>{children}</Text>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -325,12 +329,13 @@ export function Notice({ children, tone = 'ok' }: { children: ReactNode; tone?: 
 export function Skeleton({ rows = 3, height = 72 }: { rows?: number; height?: number }) {
   const p = usePalette();
   const { t } = useI18n();
+  const pulse = usePulse();
   return (
-    <View accessibilityRole="progressbar" accessibilityLabel={t('loading')} style={{ gap: space.sm }}>
+    <Animated.View accessibilityRole="progressbar" accessibilityLabel={t('loading')} style={[{ gap: space.sm }, pulse]}>
       {Array.from({ length: rows }, (_, i) => (
         <View key={i} style={{ height, borderRadius: radius.md, backgroundColor: p.muted }} />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -358,7 +363,7 @@ export function StateView({
     offline: { ios: 'wifi.slash', android: 'wifi_off', web: 'wifi_off' } as const,
   }[kind];
   return (
-    <View style={{ alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.md, gap: space.sm }}>
+    <Animated.View entering={enterFade} style={{ alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.md, gap: space.sm }}>
       <Icon name={icon} color={kind === 'empty' ? p.accentText : p.sub} size={40} />
       <Text style={[type.title, { color: p.text, textAlign: 'center' }]}>{title}</Text>
       {message ? <Text style={[type.body, { color: p.sub, textAlign: 'center' }]}>{message}</Text> : null}
@@ -367,7 +372,7 @@ export function StateView({
           <Button label={action} kind={kind === 'empty' ? 'accent' : 'secondary'} onPress={onAction} />
         </View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -453,22 +458,15 @@ export function ScreenHeader({ title, eyebrow }: { title: string; eyebrow?: stri
           {title}
         </Text>
       </View>
-      <Pressable
+      <PressableScale
         accessibilityRole="button"
         accessibilityLabel={t('accountAndSettings')}
         onPress={() => router.push('/settings')}
         hitSlop={4}
-        style={({ pressed }) => ({
-          width: 44,
-          height: 44,
-          borderRadius: 22,
-          backgroundColor: p.ink,
-          alignItems: 'center',
-          justifyContent: 'center',
-          opacity: pressed ? 0.75 : 1,
-        })}>
+        scaleTo={0.9}
+        style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: p.ink, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={[type.bodyStrong, { color: p.onInk }]}>{[...me.display_name.trim()][0] ?? '?'}</Text>
-      </Pressable>
+      </PressableScale>
     </View>
   );
 }
@@ -511,9 +509,9 @@ export function ListRow({
   };
   if (!onPress) return <View style={style}>{children}</View>;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [style, pressed && { opacity: 0.6 }]}>
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.98} style={style}>
       {children}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -542,13 +540,17 @@ export function Hero({
 }) {
   const p = usePalette();
   const { t } = useI18n();
+  // the orange start line sweeps in, then the time rises into place
+  const block = useSlideIn(160, 0, 420);
+  const timeStyle = useSlideIn(-16, 120);
   return (
-    <Pressable
+    <PressableScale
       disabled={!onPress}
       onPress={onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={label}
-      style={({ pressed }) => ({
+      scaleTo={0.98}
+      style={{
         backgroundColor: p.ink,
         borderRadius: radius.lg,
         paddingHorizontal: space.md + 4,
@@ -556,17 +558,17 @@ export function Hero({
         paddingBottom: space.md + 4,
         gap: space.sm + 2,
         overflow: 'hidden',
-        opacity: pressed ? 0.9 : 1,
-      })}>
-      <View
+      }}>
+      <Animated.View
         pointerEvents="none"
-        style={{ position: 'absolute', right: -40, top: -40, bottom: -40, width: 150, backgroundColor: p.accent, transform: [{ skewX: '-14deg' }] }}
-      />
+        style={[block, { position: 'absolute', right: -40, top: -40, bottom: -40, width: 150 }]}>
+        <View style={{ flex: 1, backgroundColor: p.accent, transform: [{ skewX: '-14deg' }] }} />
+      </Animated.View>
       <Text style={[type.caption, { color: p.inkSub, fontWeight: '700', letterSpacing: 1 }]}>{eyebrow}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
+      <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }, timeStyle]}>
         <Text style={[num.hero, { color: p.onInk }]}>{time}</Text>
         {until ? <Text style={[num.small, { color: p.inkSub, fontSize: 20 }]}>{t('until', { time: until })}</Text> : null}
-      </View>
+      </Animated.View>
       {title || badge ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
           <View style={{ flex: 1 }}>
@@ -580,6 +582,6 @@ export function Hero({
           ) : null}
         </View>
       ) : null}
-    </Pressable>
+    </PressableScale>
   );
 }

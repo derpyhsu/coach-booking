@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { ActionItem, BookingRow } from '@/components/booking-card';
+import { enterFade, layout } from '@/components/motion';
 import { Body, Button, Hero, LoadError, Screen, ScreenHeader, Section, Skeleton, StateView, space } from '@/components/kit';
 import { api, type Booking, type Pairing, type Template, type Today } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -98,23 +100,23 @@ export default function TodayScreen() {
       )}
 
       {today.action_needed.length > 0 && (
-        <View>
+        <Animated.View entering={enterFade} layout={layout}>
           <Section title={t('actionNeeded')} count={today.action_needed.length} />
           {today.action_needed.map((b, i) => (
-            <ActionItem key={b.id} b={b} last={i === today.action_needed.length - 1} onDone={reload} />
+            <ActionItem key={b.id} index={i} b={b} last={i === today.action_needed.length - 1} onDone={reload} />
           ))}
-        </View>
+        </Animated.View>
       )}
 
       {rest.length > 0 && (
-        <View>
+        <Animated.View layout={layout}>
           <Section title={t('todayMore')} aside={t('totalCount', { n: today.today.length })} />
           <View style={{ marginTop: space.xs }}>
             {rest.map((b, i) => (
-              <BookingRow key={b.id} b={b} last={i === rest.length - 1} />
+              <BookingRow key={b.id} index={i + 2} b={b} last={i === rest.length - 1} />
             ))}
           </View>
-        </View>
+        </Animated.View>
       )}
     </Screen>
   );
