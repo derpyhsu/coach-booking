@@ -1,6 +1,7 @@
 // Shared building blocks and design tokens. Screens use these tokens only:
 // no raw colours, spacing or font sizes in screen code.
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -19,57 +20,94 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useI18n } from '@/lib/i18n';
+import { useMe } from '@/lib/session';
 
 /** 8pt grid (4 for fine adjustments). */
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
 export const radius = { sm: 8, md: 12, lg: 16, pill: 999 } as const;
 /** Minimum touch target (Android 48dp; iOS 44pt). */
 export const TOUCH = 48;
-/** Type scale ~1.2: caption 12 · label 14 · body 16 · title 20 · headline 24 · display 30. */
+/** Type scale ~1.2: caption 12 · label 14 · body 16 · title 20 · headline 26 · display 30. */
 export const type = {
   caption: { fontSize: 12, lineHeight: 16 },
   label: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
   body: { fontSize: 16, lineHeight: 24 },
-  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  title: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  headline: { fontSize: 24, lineHeight: 30, fontWeight: '700' },
+  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: '700' },
+  title: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  headline: { fontSize: 26, lineHeight: 34, fontWeight: '900' },
   display: { fontSize: 30, lineHeight: 36, fontWeight: '700' },
 } as const;
 
-// Deep teal on warm paper: calm, sporty, and not the default app blue.
-// Every text/background pair below is ≥4.5:1 in both themes.
+/**
+ * Numerals (times, dates, counts) use Barlow Condensed italic: the sporty
+ * "start line" voice of the brand. Chinese text stays on the system font
+ * (Noto Sans CJK on Android, PingFang on iOS).
+ */
+export const NUM_FONT = 'BarlowCondensed_800ExtraBold_Italic';
+export const NUM_FONT_BOLD = 'BarlowCondensed_700Bold_Italic';
+export const num = {
+  hero: { fontFamily: NUM_FONT, fontSize: 64, lineHeight: 64 },
+  big: { fontFamily: NUM_FONT, fontSize: 48, lineHeight: 50 },
+  week: { fontFamily: NUM_FONT, fontSize: 26, lineHeight: 30 },
+  row: { fontFamily: NUM_FONT_BOLD, fontSize: 22, lineHeight: 26 },
+  small: { fontFamily: NUM_FONT_BOLD, fontSize: 16, lineHeight: 20 },
+} as const;
+
+// Direction B "起跑線": deep navy with one orange accent. Orange always
+// carries navy text (white on orange fails contrast); orange text uses the
+// deeper accentText. Every text/background pair is ≥4.5:1 in both themes.
 const light = {
-  bg: '#F6F5F1',
+  bg: '#F3F5F9',
   card: '#FFFFFF',
-  text: '#1A1C1E',
-  sub: '#5B6170',
-  border: '#E1DFD8',
-  primary: '#0F6E66',
+  text: '#10172A',
+  sub: '#586274',
+  border: '#E3E7EE',
+  outline: '#D5DBE5',
+  /** Solid buttons and selected states. */
+  primary: '#16223A',
   onPrimary: '#FFFFFF',
-  primarySoft: '#D5EEEA',
-  danger: '#B4322A',
-  dangerSoft: '#FBE4E1',
-  warn: '#8A5300',
-  warnSoft: '#FFF0D2',
-  muted: '#E9E7E1',
-  placeholder: '#8A8F99',
+  primarySoft: '#E6EAF2',
+  /** The hero card. */
+  ink: '#16223A',
+  onInk: '#FFFFFF',
+  inkSub: '#AEB8CC',
+  accent: '#FF6A2B',
+  onAccent: '#16223A',
+  accentText: '#B03A0A',
+  accentSoft: '#FFE3D4',
+  danger: '#B42318',
+  onDanger: '#FFFFFF',
+  dangerSoft: '#FDE7E4',
+  warn: '#B03A0A',
+  warnSoft: '#FFE3D4',
+  muted: '#E3E7EE',
+  placeholder: '#687284',
   ok: '#1E7A46',
 };
 const dark: typeof light = {
-  bg: '#121414',
-  card: '#1C1F1F',
-  text: '#EEF0EF',
-  sub: '#A7ADAC',
-  border: '#2E3332',
-  primary: '#3FC1B0',
-  onPrimary: '#0B1A18',
-  primarySoft: '#173A36',
-  danger: '#F08A80',
-  dangerSoft: '#3A1D1A',
-  warn: '#F0B455',
-  warnSoft: '#3A2A10',
-  muted: '#262A2A',
-  placeholder: '#7D8483',
+  bg: '#0C1220',
+  card: '#161E30',
+  text: '#EEF1F6',
+  sub: '#A3ADBF',
+  border: '#252F45',
+  outline: '#36425C',
+  primary: '#EEF1F6',
+  onPrimary: '#10172A',
+  primarySoft: '#252F45',
+  ink: '#1C2A4A',
+  onInk: '#FFFFFF',
+  inkSub: '#B4BED2',
+  accent: '#FF7A3D',
+  onAccent: '#16223A',
+  accentText: '#FF9C6B',
+  accentSoft: '#3A2418',
+  danger: '#F5897C',
+  onDanger: '#10172A',
+  dangerSoft: '#3A1A17',
+  warn: '#FF9C6B',
+  warnSoft: '#3A2418',
+  muted: '#222C42',
+  placeholder: '#7D879A',
   ok: '#6FD39A',
 };
 export type Palette = typeof light;
@@ -156,7 +194,7 @@ export function Card({
   );
 }
 
-type ButtonKind = 'primary' | 'secondary' | 'danger';
+type ButtonKind = 'primary' | 'accent' | 'secondary' | 'danger' | 'plain';
 
 export function Button({
   label,
@@ -174,8 +212,8 @@ export function Button({
   icon?: SymbolViewProps['name'];
 }) {
   const p = usePalette();
-  const bg = { primary: p.primary, secondary: p.card, danger: p.dangerSoft }[kind];
-  const fg = { primary: p.onPrimary, secondary: p.text, danger: p.danger }[kind];
+  const bg = { primary: p.primary, accent: p.accent, secondary: p.card, danger: p.danger, plain: 'transparent' }[kind];
+  const fg = { primary: p.onPrimary, accent: p.onAccent, secondary: p.text, danger: p.onDanger, plain: p.text }[kind];
   const off = disabled || busy;
   return (
     <Pressable
@@ -186,7 +224,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: bg, borderColor: kind === 'secondary' ? p.border : bg, opacity: off ? 0.45 : pressed ? 0.75 : 1 },
+        { backgroundColor: bg, borderColor: kind === 'secondary' ? p.outline : bg, opacity: off ? 0.45 : pressed ? 0.75 : 1 },
       ]}>
       {busy ? (
         <ActivityIndicator color={fg} />
@@ -227,7 +265,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
         placeholderTextColor={p.placeholder}
         accessibilityLabel={label}
         {...props}
-        style={[styles.input, type.body, { color: p.text, backgroundColor: p.card, borderColor: p.border }, props.style]}
+        style={[styles.input, type.body, { color: p.text, backgroundColor: p.card, borderColor: p.outline }, props.style]}
       />
       {hint ? <Text style={[type.caption, { color: p.sub }]}>{hint}</Text> : null}
     </View>
@@ -241,7 +279,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
       onPress={onPress}
-      style={[styles.chip, { backgroundColor: selected ? p.primary : p.card, borderColor: selected ? p.primary : p.border }]}>
+      style={[styles.chip, { backgroundColor: selected ? p.primary : p.card, borderColor: selected ? p.primary : p.outline }]}>
       {selected ? <Icon name={{ ios: 'checkmark', android: 'check', web: 'check' }} color={p.onPrimary} size={16} /> : null}
       <Text style={[type.label, { color: selected ? p.onPrimary : p.text }]}>{label}</Text>
     </Pressable>
@@ -269,11 +307,11 @@ export function ErrorText({ children }: { children: ReactNode }) {
 export function Notice({ children, tone = 'ok' }: { children: ReactNode; tone?: 'ok' | 'warn' }) {
   const p = usePalette();
   if (!children) return null;
-  const fg = tone === 'ok' ? p.primary : p.warn;
+  const fg = tone === 'ok' ? p.ok : p.warn;
   return (
     <View
       accessibilityLiveRegion="polite"
-      style={{ backgroundColor: tone === 'ok' ? p.primarySoft : p.warnSoft, padding: space.md - 4, borderRadius: radius.md, flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
+      style={{ backgroundColor: tone === 'ok' ? p.card : p.warnSoft, borderWidth: tone === 'ok' ? 1.5 : 0, borderColor: p.outline, padding: space.md - 4, borderRadius: radius.md, flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
       <Icon
         name={tone === 'ok' ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' } : { ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' }}
         color={fg}
@@ -321,12 +359,12 @@ export function StateView({
   }[kind];
   return (
     <View style={{ alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.md, gap: space.sm }}>
-      <Icon name={icon} color={kind === 'empty' ? p.primary : p.sub} size={40} />
+      <Icon name={icon} color={kind === 'empty' ? p.accentText : p.sub} size={40} />
       <Text style={[type.title, { color: p.text, textAlign: 'center' }]}>{title}</Text>
       {message ? <Text style={[type.body, { color: p.sub, textAlign: 'center' }]}>{message}</Text> : null}
       {action && onAction ? (
         <View style={{ marginTop: space.sm, alignSelf: 'stretch' }}>
-          <Button label={action} kind={kind === 'empty' ? 'primary' : 'secondary'} onPress={onAction} />
+          <Button label={action} kind={kind === 'empty' ? 'accent' : 'secondary'} onPress={onAction} />
         </View>
       ) : null}
     </View>
@@ -363,18 +401,18 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
 const styles = StyleSheet.create({
   screenBody: { padding: space.md, gap: space.md - 4, paddingBottom: space.xxl, width: '100%', maxWidth: 720, alignSelf: 'center' },
   footer: { paddingHorizontal: space.md, paddingTop: space.sm + 4, paddingBottom: space.md, gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: space.md, gap: space.xs + 2 },
+  card: { borderWidth: 0, borderRadius: 14, padding: space.md, gap: space.xs + 2 },
   button: {
     minHeight: TOUCH,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
     paddingHorizontal: space.md,
     flexDirection: 'row',
     gap: space.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  input: { minHeight: TOUCH, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md - 4 },
+  input: { minHeight: TOUCH, borderWidth: 1.5, borderRadius: radius.md, paddingHorizontal: space.md - 4 },
   chip: {
     minHeight: TOUCH,
     paddingHorizontal: space.md,
@@ -384,17 +422,164 @@ const styles = StyleSheet.create({
     gap: space.xs + 2,
     alignItems: 'center',
   },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(16,23,42,0.45)', justifyContent: 'flex-end' },
   sheet: {
     padding: space.lg,
     paddingTop: space.sm + 4,
     paddingBottom: space.xl,
     gap: space.md - 4,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
     width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
   },
-  grabber: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: space.xs },
+  grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: space.xs },
 });
+
+/**
+ * The top of a tab screen: an optional small line above, the big title, and
+ * the avatar that opens settings (there is no settings tab).
+ */
+export function ScreenHeader({ title, eyebrow }: { title: string; eyebrow?: string }) {
+  const p = usePalette();
+  const me = useMe();
+  const { t } = useI18n();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
+      <View style={{ flex: 1 }}>
+        {eyebrow ? <Text style={[type.label, { color: p.sub, fontWeight: '700' }]}>{eyebrow}</Text> : null}
+        <Text accessibilityRole="header" style={[type.headline, { color: p.text }]}>
+          {title}
+        </Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('accountAndSettings')}
+        onPress={() => router.push('/settings')}
+        hitSlop={4}
+        style={({ pressed }) => ({
+          width: 44,
+          height: 44,
+          borderRadius: 22,
+          backgroundColor: p.ink,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: pressed ? 0.75 : 1,
+        })}>
+        <Text style={[type.bodyStrong, { color: p.onInk }]}>{[...me.display_name.trim()][0] ?? '?'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** A small left-aligned section label with an optional count on the right. */
+export function Section({ title, count, aside }: { title: string; count?: number; aside?: string }) {
+  const p = usePalette();
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.sm }}>
+      <Text accessibilityRole="header" style={[type.label, { color: p.text, fontWeight: '700', fontSize: 15 }]}>
+        {title}
+      </Text>
+      {count !== undefined ? <Text style={[num.small, { color: p.accentText, fontSize: 18 }]}>{count}</Text> : null}
+      {aside ? <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{aside}</Text> : null}
+    </View>
+  );
+}
+
+/** One line of a list: separated by hairlines, not boxed in cards. */
+export function ListRow({
+  children,
+  onPress,
+  label,
+  last,
+}: {
+  children: ReactNode;
+  onPress?: () => void;
+  label?: string;
+  last?: boolean;
+}) {
+  const p = usePalette();
+  const style: ViewStyle = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md - 2,
+    minHeight: 56,
+    paddingVertical: space.sm,
+    borderBottomWidth: last ? 0 : 1,
+    borderBottomColor: p.border,
+  };
+  if (!onPress) return <View style={style}>{children}</View>;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [style, pressed && { opacity: 0.6 }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+/**
+ * The signature element: a navy card with a slanted orange "start line" and
+ * a huge italic time. Used once per screen, for the one thing that matters.
+ */
+export function Hero({
+  eyebrow,
+  time,
+  until,
+  title,
+  sub,
+  badge,
+  onPress,
+  label,
+}: {
+  eyebrow: string;
+  time: string;
+  until?: string;
+  title?: string;
+  sub?: string;
+  badge?: string;
+  onPress?: () => void;
+  label?: string;
+}) {
+  const p = usePalette();
+  const { t } = useI18n();
+  return (
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        backgroundColor: p.ink,
+        borderRadius: radius.lg,
+        paddingHorizontal: space.md + 4,
+        paddingTop: space.md + 2,
+        paddingBottom: space.md + 4,
+        gap: space.sm + 2,
+        overflow: 'hidden',
+        opacity: pressed ? 0.9 : 1,
+      })}>
+      <View
+        pointerEvents="none"
+        style={{ position: 'absolute', right: -40, top: -40, bottom: -40, width: 150, backgroundColor: p.accent, transform: [{ skewX: '-14deg' }] }}
+      />
+      <Text style={[type.caption, { color: p.inkSub, fontWeight: '700', letterSpacing: 1 }]}>{eyebrow}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
+        <Text style={[num.hero, { color: p.onInk }]}>{time}</Text>
+        {until ? <Text style={[num.small, { color: p.inkSub, fontSize: 20 }]}>{t('until', { time: until })}</Text> : null}
+      </View>
+      {title || badge ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
+          <View style={{ flex: 1 }}>
+            {title ? <Text style={[type.title, { color: p.onInk, fontSize: 18, lineHeight: 26 }]}>{title}</Text> : null}
+            {sub ? <Text style={[type.label, { color: p.inkSub, fontWeight: '400' }]}>{sub}</Text> : null}
+          </View>
+          {badge ? (
+            <Text style={[type.label, { color: '#16223A', backgroundColor: '#FFFFFF', fontWeight: '700', borderRadius: radius.pill, paddingHorizontal: space.md - 4, paddingVertical: space.sm, overflow: 'hidden' }]}>
+              {badge}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}

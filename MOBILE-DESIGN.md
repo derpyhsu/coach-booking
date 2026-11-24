@@ -1,0 +1,108 @@
+# 教練約課 Mobile Design
+
+The design source of truth for the app. Code in `app/src/components/kit.tsx`
+implements it; screens use the kit's tokens and components only (no raw
+colours, sizes or fonts in screen code). Mockups: the "起跑線：主要畫面" design
+canvas.
+
+## App read
+
+- **Who:** one coach and their students. The coach opens the app many times a
+  day between sessions; a student opens it a few times a week to book.
+- **Job of the home screen:** "when is my next class, and is anything waiting
+  on me?" Answered in one glance, before any scrolling.
+- **Feel:** sporty and confident, like a start line. Not a medical calendar,
+  not a social app.
+- **Dials:** expression 6/10 (one bold signature, everything else calm),
+  motion 3/10 (system transitions, sheet slide, press feedback only),
+  density 5/10 (lists, not cards).
+
+## Brand: direction B 起跑線
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `bg` | #F3F5F9 | #0C1220 | screen background |
+| `card` | #FFFFFF | #161E30 | sheets, inputs, tab bar |
+| `text` | #10172A | #EEF1F6 | body text |
+| `sub` | #586274 | #A3ADBF | secondary text |
+| `border` | #E3E7EE | #252F45 | hairlines between rows |
+| `outline` | #D5DBE5 | #36425C | outline buttons, inputs |
+| `ink` | #16223A | #1C2A4A | hero card, avatar, coach's booked cells |
+| `primary` | #16223A | #EEF1F6 | solid buttons, selected chips |
+| `accent` | #FF6A2B | #FF7A3D | the one accent: start-line block, main call to action, "my class" |
+| `onAccent` | #16223A | #16223A | text on orange (never white: fails contrast) |
+| `accentText` | #B03A0A | #FF9C6B | orange-coloured text (counts, today, pending) |
+| `accentSoft` | #FFE3D4 | #3A2418 | pending / waiting states |
+| `danger` | #B42318 | #F5897C | destructive buttons only |
+
+Every text/background pair is 4.5:1 or better in both themes.
+
+**Rules**
+- Orange is for at most one call to action per screen, plus "mine" and
+  "waiting on you" markers. Never decorative fills elsewhere.
+- Colour is never the only cue: every status has an icon or a word too.
+
+## Type
+
+- Chinese and Latin text: the system font (Noto Sans CJK on Android, PingFang
+  on iOS). Screen title 26/34 weight 900; body 16/24; labels 14/20.
+- Numerals (times, dates, counts): **Barlow Condensed italic** (`num.*`
+  tokens), 800 for big times, 700 for list times. This is the brand's voice;
+  don't use it for words.
+- No dashes in visible strings: time ranges read "19:00 到 20:00" / "19:00 to
+  20:00" (`span()` in `lib/time.ts`).
+
+## Layout and shape
+
+- 8pt grid (`space`), 20px side margins on phones (16 + 4).
+- Radius: 8 grid cells and small pills, 12 buttons and inputs, 14 to 16
+  cards, 20 sheet top corners.
+- Lists are rows separated by hairlines (`ListRow`), not stacks of cards.
+  Cards are only for the hero and grouped forms in settings.
+- Touch targets are at least 48 high. Known exception: week grid cells are
+  about 42 wide on a 390 wide phone (7 days must fit).
+
+## Signature element
+
+`Hero`: a navy card with a slanted orange block on the right and the next
+class's start time in huge Barlow italic ("19:00 到 20:00"). It appears once,
+at the top of Today. The booking sheet and the booking detail reuse the big
+time (with an orange left rule in the sheet), but never the full hero.
+
+## Navigation
+
+- Three tabs per role, from real destinations:
+  - coach: 今日 / 課表 / 學生
+  - student: 今日 / 約課 / 教練
+- No settings tab. Settings (language, name, class rules, weekly slots, sign
+  out) open from the avatar button at the top right of each tab screen.
+- Booking detail and settings are pushed stack screens with the native back
+  header. Confirmations are bottom sheets.
+
+## Screens
+
+- **Today:** date line + 今日 + avatar; hero for the next class; "需要您處理"
+  with the answer buttons inline (no for outline on the left, yes in navy on
+  the right); "今天還有" hairline list. Students get a sticky orange
+  "約下一堂" footer.
+- **Schedule (課表 / 約課):** week arrows around "11/23 到 11/29", Barlow
+  dates, today's column in `accentText`. Cells:
+  - student: available = white with navy outline and "可約"; mine = orange
+    with a navy check; unavailable = muted grey.
+  - coach: open = white dashed; booked = navy with the student's name;
+    waiting = soft orange with an hourglass; closed = grey with a block icon.
+- **Booking sheet:** "預約這堂課？", day, big time with orange rule, location
+  row, 取消 (1/3) and 預約 in orange (2/3).
+- **Booking detail:** status pill, day, big time, person and place rows;
+  actions in the bottom footer, cancel in solid red.
+
+## States
+
+Every data screen has loading (skeleton shaped like the content), empty (why
+plus one action), error and offline (both with retry). First-run empty states
+point the coach to weekly slots and the student to pairing.
+
+## Motion
+
+System push/pop, sheet slide up, 0.6 to 0.75 opacity on press. No entrance
+animations on list items.

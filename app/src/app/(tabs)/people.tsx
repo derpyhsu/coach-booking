@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, Sheet, Skeleton, StateView, Title, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, Sheet, Skeleton, StateView, Title, type, useAction, usePalette } from '@/components/kit';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -25,12 +25,12 @@ export default function PeopleScreen() {
 
   return (
     <Screen>
-      <Title>{t('tabPeople')}</Title>
+      <ScreenHeader title={me.role === 'provider' ? t('tabStudents') : t('tabCoaches')} />
       <Notice>{notice}</Notice>
 
       <Card>
         <Heading>{t('myCode')}</Heading>
-        <Text selectable accessibilityLabel={invite.data?.code.split('').join(' ')} style={[type.display, { letterSpacing: 2, color: p.text, fontVariant: ['tabular-nums'] }]}>
+        <Text selectable accessibilityLabel={invite.data?.code.split('').join(' ')} style={[type.display, { letterSpacing: 2, color: p.text, fontWeight: '800', fontVariant: ['tabular-nums'] }]}>
           {invite.data?.code.replace(/(.{4})(?=.)/g, '$1 ') ?? '…'}
         </Text>
         <Body sub>{t('myCodeHint')}</Body>

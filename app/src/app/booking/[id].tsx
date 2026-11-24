@@ -2,11 +2,13 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { StatusBadge } from '@/components/booking-card';
-import { Body, Button, Card, ErrorText, Field, LoadError, Notice, Screen, Sheet, Skeleton, Title, useAction } from '@/components/kit';
+import { Text, View } from 'react-native';
+
+import { Body, Button, ErrorText, Field, Icon, ListRow, LoadError, Notice, Screen, Sheet, Skeleton, Title, num, space, type, useAction, usePalette } from '@/components/kit';
 import { actionPath, api, type Booking, type BookingAction } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
-import { rangeLabel } from '@/lib/time';
+import { dayLabel, daysFromToday, hhmm } from '@/lib/time';
 import { useLoad } from '@/lib/use-load';
 
 // Actions that need a reason typed first.
@@ -18,6 +20,7 @@ function needsReason(b: Booking, a: BookingAction, role: string) {
 export default function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useMe();
+  const p = usePalette();
   const { t, weekdays, locale, errorText, titleOf } = useI18n();
   const { data: b, error: loadError, setData, reload } = useLoad(() => api<Booking>('GET', `/v1/bookings/${id}`), [id]);
   const [sheet, setSheet] = useState<BookingAction | null>(null);
@@ -65,7 +68,7 @@ export default function BookingDetail() {
           <Button
             key={a}
             label={t(`action_${a}`)}
-            kind={a === 'cancel' || a === 'reject' ? 'danger' : a.startsWith('reject') ? 'secondary' : 'primary'}
+            kind={a === 'cancel' ? 'danger' : a.startsWith('reject') ? 'secondary' : 'primary'}
             busy={busy && sheet === null}
             onPress={() => onPress(a)}
           />
@@ -75,13 +78,30 @@ export default function BookingDetail() {
 
   return (
     <Screen underHeader footer={actions}>
-      <Title>{rangeLabel(b.start_at, b.end_at, weekdays, locale)}</Title>
-      <Card>
-        <Body strong>{t('withPerson', { name: other })}</Body>
-        {b.location ? <Body sub>{b.location}</Body> : null}
+      <View style={{ gap: space.sm }}>
         <StatusBadge status={b.status} title={b.provider_title} />
-        {b.cancel_reason ? <Body sub>{t('cancelReason', { reason: b.cancel_reason })}</Body> : null}
-      </Card>
+        <Text style={[type.label, { color: p.sub, fontWeight: '700', marginTop: space.xs }]}>
+          {dayLabel(b.start_at, weekdays, locale)}
+          {daysFromToday(b.start_at) === 0 ? `・${t('tabToday')}` : daysFromToday(b.start_at) === 1 ? `・${t('tomorrow')}` : ''}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
+          <Text style={[num.hero, { color: p.text }]}>{hhmm(b.start_at)}</Text>
+          <Text style={[num.small, { color: p.sub, fontSize: 20 }]}>{t('until', { time: hhmm(b.end_at) })}</Text>
+        </View>
+      </View>
+      <View>
+        <ListRow>
+          <Icon name={{ ios: 'person', android: 'person', web: 'person' }} color={p.sub} />
+          <Body>{other}</Body>
+        </ListRow>
+        {b.location ? (
+          <ListRow>
+            <Icon name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} color={p.sub} />
+            <Body>{b.location}</Body>
+          </ListRow>
+        ) : null}
+      </View>
+      {b.cancel_reason ? <Body sub>{t('cancelReason', { reason: b.cancel_reason })}</Body> : null}
 
       <Sheet visible={sheet !== null} onClose={() => setSheet(null)}>
         <Title>{t('action_cancel')}</Title>

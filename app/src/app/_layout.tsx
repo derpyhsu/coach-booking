@@ -1,3 +1,4 @@
+import { BarlowCondensed_700Bold_Italic, BarlowCondensed_800ExtraBold_Italic, useFonts } from '@expo-google-fonts/barlow-condensed';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
@@ -25,7 +26,9 @@ export default function RootLayout() {
 function Routes() {
   const { state, me } = useSession();
   const { t } = useI18n();
-  const loading = state.status === 'loading';
+  const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_700Bold_Italic, BarlowCondensed_800ExtraBold_Italic });
+  // if the font fails to load, carry on with the system font rather than hang
+  const loading = state.status === 'loading' || (!fontsLoaded && !fontError);
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();
@@ -46,6 +49,7 @@ function Routes() {
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="booking/[id]" options={{ title: t('bookingDetail') }} />
+        <Stack.Screen name="settings" options={{ title: t('accountAndSettings') }} />
       </Stack.Protected>
     </Stack>
   );

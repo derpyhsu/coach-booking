@@ -5,6 +5,7 @@ import { Body, Button, Card, Chip, ErrorText, Field, Heading, Notice, Row, Scree
 import { api, type Locale, type MonthCount, type ProviderSettings, type Template } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe, useSession } from '@/lib/session';
+import { span } from '@/lib/time';
 import { useLoad } from '@/lib/use-load';
 
 export default function SettingsScreen() {
@@ -23,8 +24,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Screen>
-      <Title>{t('tabSettings')}</Title>
+    <Screen underHeader>
 
       <Heading>{t('language')}</Heading>
       <Row>
@@ -75,7 +75,7 @@ export default function SettingsScreen() {
 }
 
 function ProviderSection() {
-  const { t, weekdays, errorText } = useI18n();
+  const { t, weekdays, locale, errorText } = useI18n();
   const p = usePalette();
   const settings = useLoad(() => api<ProviderSettings>('GET', '/v1/provider/settings'));
   const templates = useLoad(() => api<Template[]>('GET', '/v1/provider/templates'));
@@ -151,7 +151,7 @@ function ProviderSection() {
           <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
             <View style={{ flex: 1 }}>
               <Body style={{ fontWeight: '600' }}>
-                {weekdays[x.weekday]} {x.start_time}–{x.end_time}
+                {weekdays[x.weekday]} {span(x.start_time, x.end_time, locale)}
               </Body>
               <Body sub>
                 {x.slot_minutes} min{x.location ? ` · ${x.location}` : ''}
@@ -213,7 +213,7 @@ function ProviderSection() {
         {removing && (
           <>
             <Title>
-              {t('delete')} {weekdays[removing.weekday]} {removing.start_time}–{removing.end_time}
+              {t('delete')} {weekdays[removing.weekday]} {span(removing.start_time, removing.end_time, locale)}
             </Title>
             <Notice tone="warn">{t('deleteTemplateConfirm')}</Notice>
             <ErrorText>{sheet.error ? errorText(sheet.error) : null}</ErrorText>

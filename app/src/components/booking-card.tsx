@@ -2,12 +2,12 @@ import { router } from 'expo-router';
 import type { SymbolViewProps } from 'expo-symbols';
 import { Text, View } from 'react-native';
 
-import type { Booking, BookingStatus } from '@/lib/api';
+import { actionPath, api, type Booking, type BookingAction, type BookingStatus } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
 import { dayLabel, hhmm, rangeLabel } from '@/lib/time';
 
-import { Body, Card, Icon, radius, Row, space, type, usePalette } from './kit';
+import { Button, ErrorText, Icon, ListRow, num, radius, space, type, useAction, usePalette } from './kit';
 
 const statusIcon: Record<BookingStatus, SymbolViewProps['name']> = {
   pending_approval: { ios: 'hourglass', android: 'hourglass_top', web: 'hourglass_top' },
@@ -23,9 +23,9 @@ export function StatusBadge({ status, title }: { status: BookingStatus; title: s
   const p = usePalette();
   const { t, titleOf } = useI18n();
   const tone: Record<BookingStatus, [string, string]> = {
-    pending_approval: [p.warnSoft, p.warn],
-    booked: [p.primarySoft, p.primary],
-    cancel_requested: [p.warnSoft, p.warn],
+    pending_approval: [p.accentSoft, p.accentText],
+    booked: [p.primarySoft, p.text],
+    cancel_requested: [p.accentSoft, p.accentText],
     provider_cancelled_unacked: [p.dangerSoft, p.danger],
     cancelled: [p.muted, p.sub],
     completed: [p.muted, p.ok],
@@ -36,46 +36,103 @@ export function StatusBadge({ status, title }: { status: BookingStatus; title: s
       style={{
         backgroundColor: bg,
         paddingHorizontal: space.sm,
-        paddingVertical: space.xs,
-        borderRadius: radius.sm,
+        paddingVertical: space.xs + 1,
+        borderRadius: radius.sm - 2,
         alignSelf: 'flex-start',
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.xs,
       }}>
       <Icon name={statusIcon[status]} color={fg} size={14} />
-      <Text style={[type.label, { color: fg }]}>{t(`status_${status}`, { title: titleOf(title) })}</Text>
+      <Text style={[type.caption, { color: fg, fontWeight: '700' }]}>{t(`status_${status}`, { title: titleOf(title) })}</Text>
     </View>
   );
 }
 
-/** One booking in a list: the time leads, since that's what people scan for. */
-export function BookingCard({ b }: { b: Booking }) {
+const openDetail = (b: Booking) => router.push({ pathname: '/booking/[id]', params: { id: String(b.id) } });
+
+/** The day above, the big time below: what people scan a list for. */
+function TimeStack({ b, showDay }: { b: Booking; showDay?: boolean }) {
+  const p = usePalette();
+  const { weekdays, locale } = useI18n();
+  return (
+    <View style={{ width: showDay ? 80 : 64 }}>
+      {showDay ? <Text numberOfLines={1} style={[type.caption, { color: p.sub, fontWeight: '500' }]}>{dayLabel(b.start_at, weekdays, locale)}</Text> : null}
+      <Text style={[num.row, { color: p.text }]}>{hhmm(b.start_at)}</Text>
+    </View>
+  );
+}
+
+/** One booking in a hairline list. Only a status that needs noticing gets a pill. */
+export function BookingRow({ b, last, showDay }: { b: Booking; last?: boolean; showDay?: boolean }) {
   const me = useMe();
   const p = usePalette();
   const { t, weekdays, locale } = useI18n();
   const other = me.role === 'provider' ? b.client_name : b.provider_name;
   return (
-    <Card
+    <ListRow
+      last={last}
       label={`${rangeLabel(b.start_at, b.end_at, weekdays, locale)} ${t('withPerson', { name: other })}`}
-      onPress={() => router.push({ pathname: '/booking/[id]', params: { id: String(b.id) } })}
-      style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
-      <View style={{ width: 64 }}>
-        <Text style={[type.title, { color: p.text, fontVariant: ['tabular-nums'] }]}>{hhmm(b.start_at)}</Text>
-        <Text style={[type.caption, { color: p.sub, fontVariant: ['tabular-nums'] }]}>{hhmm(b.end_at)}</Text>
-      </View>
-      <View style={{ flex: 1, gap: space.xs }}>
-        <Body strong>{other}</Body>
-        <Body sub>{dayLabel(b.start_at, weekdays, locale)}</Body>
-        {b.location ? (
-          <Row style={{ gap: space.xs }}>
-            <Icon name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} color={p.sub} size={14} />
-            <Body sub>{b.location}</Body>
-          </Row>
-        ) : null}
+      onPress={() => openDetail(b)}>
+      <TimeStack b={b} showDay={showDay} />
+      <Text style={[type.body, { color: p.text, fontWeight: '500', flex: 1 }]} numberOfLines={1}>
+        {other}
+      </Text>
+      {b.status !== 'booked' ? (
         <StatusBadge status={b.status} title={b.provider_title} />
-      </View>
-      <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={18} />
-    </Card>
+      ) : b.location ? (
+        <Text style={[type.label, { color: p.sub, fontWeight: '400' }]} numberOfLines={1}>
+          {b.location}
+        </Text>
+      ) : null}
+    </ListRow>
+  );
+}
+
+/**
+ * Something waiting on me, with its answer buttons right there, so the
+ * common case never needs a second screen. Cancelling still goes through
+ * the detail screen, where the reason is typed.
+ */
+export function ActionItem({ b, last, onDone }: { b: Booking; last?: boolean; onDone: () => void }) {
+  const me = useMe();
+  const p = usePalette();
+  const { t, titleOf, errorText } = useI18n();
+  const act = useAction();
+  const other = me.role === 'provider' ? b.client_name : b.provider_name;
+  const headline =
+    b.status === 'provider_cancelled_unacked'
+      ? t('status_provider_cancelled_unacked', { title: titleOf(b.provider_title) })
+      : `${other}・${t(`status_${b.status}`, { title: titleOf(b.provider_title) })}`;
+  const actions = b.allowed_actions.filter((a) => a !== 'cancel');
+  // the "no" answer sits on the left as an outline button, the "yes" on the right
+  const isNo = (a: BookingAction) => a === 'reject' || a === 'reject_cancel_request';
+  const run = (a: BookingAction) =>
+    act.run(async () => {
+      await api('POST', `/v1/bookings/${b.id}/${actionPath(a)}`);
+      onDone();
+    });
+  return (
+    <View style={{ paddingVertical: space.md - 2, gap: space.sm + 2, borderBottomWidth: last ? 0 : 1, borderBottomColor: p.border }}>
+      <ListRow last onPress={() => openDetail(b)} label={headline}>
+        <TimeStack b={b} showDay />
+        <View style={{ flex: 1 }}>
+          <Text style={[type.body, { color: p.text, fontWeight: '700' }]}>{headline}</Text>
+          {b.cancel_reason ? (
+            <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{t('cancelReason', { reason: b.cancel_reason })}</Text>
+          ) : null}
+        </View>
+      </ListRow>
+      <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
+      {actions.length > 0 ? (
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          {[...actions].sort((a, b) => Number(isNo(b)) - Number(isNo(a))).map((a) => (
+            <View key={a} style={{ flex: 1 }}>
+              <Button label={t(`action_${a}`)} kind={isNo(a) ? 'secondary' : 'primary'} busy={act.busy} onPress={() => run(a)} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }

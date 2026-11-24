@@ -24,9 +24,19 @@ export function dayLabel(iso: string | Date, weekdays: string[], locale: string)
   return locale === 'en' ? `${w} ${md}` : `${md}（${w}）`;
 }
 
-/** "11/25（三）19:00–20:00" */
+/** "19:00 到 20:00" / "19:00 to 20:00" (no dashes in visible text). */
+export function span(from: string, to: string, locale: string): string {
+  return `${from} ${locale === 'en' ? 'to' : '到'} ${to}`;
+}
+
+/** "11/25（三）19:00 到 20:00" */
 export function rangeLabel(start: string, end: string, weekdays: string[], locale: string): string {
-  return `${dayLabel(start, weekdays, locale)} ${hhmm(start)}–${hhmm(end)}`;
+  return `${dayLabel(start, weekdays, locale)} ${span(hhmm(start), hhmm(end), locale)}`;
+}
+
+/** Whole days from today (Taipei) to the day of `iso`: 0 today, 1 tomorrow. */
+export function daysFromToday(iso: string, now = new Date()): number {
+  return Math.round((Date.parse(`${dayKey(iso)}T00:00:00Z`) - Date.parse(`${dayKey(now)}T00:00:00Z`)) / DAY_MS);
 }
 
 /** Taipei date key "2026-11-25" for grouping. */

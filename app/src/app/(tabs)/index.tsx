@@ -1,17 +1,19 @@
 import { router } from 'expo-router';
+import { View } from 'react-native';
 
-import { BookingCard } from '@/components/booking-card';
-import { Body, Heading, LoadError, Screen, Skeleton, StateView, Title } from '@/components/kit';
-import { api, type Pairing, type Template, type Today } from '@/lib/api';
+import { ActionItem, BookingRow } from '@/components/booking-card';
+import { Body, Button, Hero, LoadError, Screen, ScreenHeader, Section, Skeleton, StateView, space } from '@/components/kit';
+import { api, type Booking, type Pairing, type Template, type Today } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
-import { dayLabel } from '@/lib/time';
+import { dayLabel, daysFromToday, hhmm } from '@/lib/time';
 import { useLoad } from '@/lib/use-load';
 
-// The home screen for both roles: what needs me, today's classes, the next one.
+// The home screen for both roles: the next class as the hero, then what
+// needs me, then the rest of today.
 export default function TodayScreen() {
   const me = useMe();
-  const { t, weekdays, locale } = useI18n();
+  const { t, weekdays, locale, titleOf } = useI18n();
   const { data, error, loading, reload } = useLoad(async () => {
     // also check set-up, so a new user gets a first step instead of a blank page
     const [today, setup] = await Promise.all([
@@ -21,12 +23,10 @@ export default function TodayScreen() {
     return { today, needsSetup: setup.length === 0 };
   });
 
-  const header = (
-    <>
-      <Title>{data ? dayLabel(`${data.today.date}T12:00:00+08:00`, weekdays, locale) : t('tabToday')}</Title>
-      <Body sub>{me.display_name}</Body>
-    </>
-  );
+  const eyebrow = data ? longDate(data.today.date, weekdays, t) : undefined;
+  const header = <ScreenHeader title={t('tabToday')} eyebrow={eyebrow} />;
+  const isClient = me.role === 'client';
+  const bookNext = isClient ? <Button label={t('bookNext')} kind="accent" icon={{ ios: 'plus', android: 'add', web: 'add' }} onPress={() => router.navigate('/schedule')} /> : undefined;
 
   if (error) {
     return (
@@ -40,7 +40,8 @@ export default function TodayScreen() {
     return (
       <Screen>
         {header}
-        <Skeleton rows={3} />
+        <Skeleton rows={1} height={170} />
+        <Skeleton rows={3} height={48} />
       </Screen>
     );
   }
@@ -58,7 +59,7 @@ export default function TodayScreen() {
             title={t('emptyProviderTitle')}
             message={t('emptyProviderBody')}
             action={t('emptyProviderAction')}
-            onAction={() => router.navigate('/settings')}
+            onAction={() => router.push('/settings')}
           />
         ) : (
           <StateView
@@ -73,21 +74,70 @@ export default function TodayScreen() {
     );
   }
 
+  const next = today.next;
+  const rest = today.today.filter((b) => b.id !== next?.id);
+  const other = (b: Booking) => (me.role === 'provider' ? b.client_name : b.provider_name);
+
   return (
-    <Screen>
+    <Screen footer={bookNext}>
       {header}
-      {today.action_needed.length > 0 && (
-        <>
-          <Heading>{t('actionNeeded')}</Heading>
-          {today.action_needed.map((b) => (
-            <BookingCard key={b.id} b={b} />
-          ))}
-        </>
+
+      {next ? (
+        <Hero
+          eyebrow={nextLabel(next, t, (iso) => dayLabel(iso, weekdays, locale))}
+          time={hhmm(next.start_at)}
+          until={hhmm(next.end_at)}
+          title={other(next)}
+          sub={[daysFromToday(next.start_at) > 0 ? dayLabel(next.start_at, weekdays, locale) : '', next.location].filter(Boolean).join('・')}
+          badge={t(`status_${next.status}`, { title: titleOf(next.provider_title) })}
+          label={`${t('nextClass')} ${hhmm(next.start_at)} ${other(next)}`}
+          onPress={() => router.push({ pathname: '/booking/[id]', params: { id: String(next.id) } })}
+        />
+      ) : (
+        <Body sub>{t('noNextClass')}</Body>
       )}
-      <Heading>{t('todayClasses')}</Heading>
-      {today.today.length === 0 ? <Body sub>{t('noClassesToday')}</Body> : today.today.map((b) => <BookingCard key={b.id} b={b} />)}
-      <Heading>{t('nextClass')}</Heading>
-      {today.next ? <BookingCard b={today.next} /> : <Body sub>{t('noNextClass')}</Body>}
+
+      {today.action_needed.length > 0 && (
+        <View>
+          <Section title={t('actionNeeded')} count={today.action_needed.length} />
+          {today.action_needed.map((b, i) => (
+            <ActionItem key={b.id} b={b} last={i === today.action_needed.length - 1} onDone={reload} />
+          ))}
+        </View>
+      )}
+
+      {rest.length > 0 && (
+        <View>
+          <Section title={t('todayMore')} aside={t('totalCount', { n: today.today.length })} />
+          <View style={{ marginTop: space.xs }}>
+            {rest.map((b, i) => (
+              <BookingRow key={b.id} b={b} last={i === rest.length - 1} />
+            ))}
+          </View>
+        </View>
+      )}
     </Screen>
   );
+}
+
+type T = ReturnType<typeof useI18n>['t'];
+
+/** "11 月 24 日 星期二" from "2026-11-24". */
+function longDate(date: string, weekdays: string[], t: T) {
+  const [y, m, d] = date.split('-').map(Number);
+  const w = weekdays[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return t('dateLong', { m, d, w });
+}
+
+/** How far away the next class is, in the words people use. */
+function nextLabel(b: Booking, t: T, day: (iso: string) => string) {
+  const days = daysFromToday(b.start_at);
+  if (days === 0) {
+    const mins = Math.round((Date.parse(b.start_at) - Date.now()) / 60000);
+    if (mins <= 0) return t('nextNow');
+    if (mins <= 90) return t('nextIn', { n: mins });
+    return t('nextToday');
+  }
+  if (days === 1) return t('nextTomorrow');
+  return t('nextOn', { day: day(b.start_at) });
 }

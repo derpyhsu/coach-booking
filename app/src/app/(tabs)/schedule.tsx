@@ -12,11 +12,12 @@ import {
   Notice,
   Row,
   Screen,
+  ScreenHeader,
   Sheet,
   Skeleton,
   StateView,
   TOUCH,
-  Title,
+  num,
   radius,
   space,
   type,
@@ -27,7 +28,7 @@ import {
 import { api, type Booking, type Pairing, type Slot } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
-import { addDays, dayKey, hhmm, rangeLabel, taipei, weekStart } from '@/lib/time';
+import { addDays, dayKey, dayLabel, hhmm, rangeLabel, taipei, weekStart } from '@/lib/time';
 import { useLoad } from '@/lib/use-load';
 
 export default function ScheduleScreen() {
@@ -39,7 +40,7 @@ export default function ScheduleScreen() {
   if (me.role === 'provider') {
     return (
       <Screen>
-        <Title>{t('tabSchedule')}</Title>
+        <ScreenHeader title={t('tabSchedule')} />
         <WeekGrid providerId={me.id} />
       </Screen>
     );
@@ -49,7 +50,7 @@ export default function ScheduleScreen() {
   const providerId = picked ?? list[0]?.user_id ?? null;
   return (
     <Screen>
-      <Title>{t('tabSchedule')}</Title>
+      <ScreenHeader title={t('tabBook')} />
       {pairings.error ? (
         <LoadError error={pairings.error} onRetry={pairings.reload} />
       ) : pairings.loading && !pairings.data ? (
@@ -169,9 +170,10 @@ function WeekGrid({ providerId }: { providerId: number }) {
     <View style={{ gap: space.md - 4 }}>
       <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
         <WeekArrow dir="prev" label={t('prevWeek')} disabled={week === 0} onPress={() => setWeek((w) => Math.max(0, w - 1))} />
-        <Text style={[type.bodyStrong, { color: p.text, fontVariant: ['tabular-nums'] }]}>
-          {md(days[0])} – {md(days[6])}
-        </Text>
+        <View style={{ alignItems: 'center' }}>
+          <Text style={[num.week, { color: p.text }]}>{t('weekRange', { from: md(days[0]), to: md(days[6]) })}</Text>
+          {week === 0 ? <Text style={[type.caption, { color: p.sub, fontWeight: '500' }]}>{t('thisWeek')}</Text> : null}
+        </View>
         <WeekArrow dir="next" label={t('nextWeek')} disabled={week >= 8} onPress={() => setWeek((w) => Math.min(8, w + 1))} />
       </Row>
       <Notice>{done}</Notice>
@@ -188,7 +190,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
             title={t('emptyProviderTitle')}
             message={t('emptyProviderBody')}
             action={t('emptyProviderAction')}
-            onAction={() => router.navigate('/settings')}
+            onAction={() => router.push('/settings')}
           />
         ) : (
           <StateView kind="empty" title={t('noSlots')} />
@@ -201,11 +203,9 @@ function WeekGrid({ providerId }: { providerId: number }) {
               const td = taipei(d);
               const isToday = dayKey(d) === todayKey;
               return (
-                <View
-                  key={d.toISOString()}
-                  style={{ flex: 1, alignItems: 'center', paddingVertical: space.xs, borderRadius: radius.sm, backgroundColor: isToday ? p.primarySoft : undefined }}>
-                  <Text style={[type.caption, { color: isToday ? p.primary : p.sub }]}>{weekdays[td.getUTCDay()]}</Text>
-                  <Text style={[type.bodyStrong, { color: isToday ? p.primary : p.text, fontVariant: ['tabular-nums'] }]}>{td.getUTCDate()}</Text>
+                <View key={d.toISOString()} style={{ flex: 1, alignItems: 'center', paddingVertical: space.xs }}>
+                  <Text style={[type.caption, { color: isToday ? p.accentText : p.sub, fontWeight: isToday ? '700' : '500' }]}>{weekdays[td.getUTCDay()]}</Text>
+                  <Text style={[num.small, { color: isToday ? p.accentText : p.text }]}>{td.getUTCDate()}</Text>
                 </View>
               );
             })}
@@ -213,7 +213,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
           {times.map((time) => (
             <View key={time} style={{ flexDirection: 'row', gap: GAP }}>
               <View style={{ width: TIME_COL, justifyContent: 'center' }}>
-                <Text style={[type.caption, { color: p.sub, fontVariant: ['tabular-nums'] }]}>{time}</Text>
+                <Text style={[num.small, { color: p.sub, fontSize: 15 }]}>{time}</Text>
               </View>
               {days.map((d) => {
                 const c = cells.get(`${dayKey(d)} ${time}`);
@@ -246,13 +246,32 @@ function WeekGrid({ providerId }: { providerId: number }) {
       <Sheet visible={selected !== null} onClose={() => setSelected(null)}>
         {selected && (
           <>
-            <Title>{isProvider ? (selected.kind === 'closed' ? t('openSlot') : t('closeSlot')) : t('confirmBook')}</Title>
-            <Body strong>{rangeLabel(selected.slot.start_at, selected.slot.end_at, weekdays, locale)}</Body>
-            {selected.slot.location ? <Body sub>{selected.slot.location}</Body> : null}
+            <Text accessibilityRole="header" style={[type.headline, { color: p.text, fontSize: 22, lineHeight: 30 }]}>
+              {isProvider ? (selected.kind === 'closed' ? t('openSlot') : t('closeSlot')) : t('confirmBook')}
+            </Text>
+            <View style={{ paddingLeft: space.md - 2, borderLeftWidth: 4, borderLeftColor: p.accent, gap: space.xs }}>
+              <Text style={[type.label, { color: p.sub, fontWeight: '700' }]}>{dayLabel(selected.slot.start_at, weekdays, locale)}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
+                <Text style={[num.big, { color: p.text }]}>{hhmm(selected.slot.start_at)}</Text>
+                <Text style={[num.small, { color: p.sub, fontSize: 18 }]}>{t('until', { time: hhmm(selected.slot.end_at) })}</Text>
+              </View>
+            </View>
+            {selected.slot.location ? (
+              <Row style={{ gap: space.sm + 4, minHeight: TOUCH, borderBottomWidth: 1, borderBottomColor: p.border }}>
+                <Icon name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} color={p.sub} />
+                <Body>{selected.slot.location}</Body>
+              </Row>
+            ) : null}
             {isProvider && selected.kind !== 'closed' ? <Body sub>{t('closeSlotHint')}</Body> : null}
             <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
-            <Button label={isProvider ? t('ok') : t('book')} busy={act.busy} onPress={confirm} />
-            <Button label={t('cancel')} kind="secondary" onPress={() => setSelected(null)} />
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <View style={{ flex: 1 }}>
+                <Button label={t('cancel')} kind="secondary" onPress={() => setSelected(null)} />
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button label={isProvider ? t('ok') : t('book')} kind={isProvider ? 'primary' : 'accent'} busy={act.busy} onPress={confirm} />
+              </View>
+            </View>
           </>
         )}
       </Sheet>
@@ -273,8 +292,8 @@ function WeekArrow({ dir, label, disabled, onPress }: { dir: 'prev' | 'next'; la
         width: TOUCH,
         height: TOUCH,
         borderRadius: radius.pill,
-        borderWidth: 1,
-        borderColor: p.border,
+        borderWidth: 1.5,
+        borderColor: p.outline,
         backgroundColor: p.card,
         alignItems: 'center',
         justifyContent: 'center',
@@ -291,13 +310,15 @@ function WeekArrow({ dir, label, disabled, onPress }: { dir: 'prev' | 'next'; la
 function cellStyle(kind: Kind | undefined, p: Palette) {
   switch (kind) {
     case 'available':
-    case 'open':
       return { backgroundColor: p.card, borderWidth: 1.5, borderColor: p.primary };
+    case 'open':
+      return { backgroundColor: p.card, borderWidth: 1.5, borderColor: p.sub, borderStyle: 'dashed' as const };
     case 'mine':
+      return { backgroundColor: p.accent };
     case 'booked':
-      return { backgroundColor: p.primary };
+      return { backgroundColor: p.ink };
     case 'held':
-      return { backgroundColor: p.warnSoft, borderWidth: 1.5, borderColor: p.warn };
+      return { backgroundColor: p.accentSoft };
     default:
       return { backgroundColor: p.muted };
   }
@@ -309,23 +330,24 @@ function CellMark({ kind, palette: p, small, name }: { kind?: Kind; palette: Pal
   const size = small ? 12 : 16;
   switch (kind) {
     case 'mine':
-      return <Icon name={{ ios: 'checkmark', android: 'check', web: 'check' }} color={p.onPrimary} size={size} />;
+      return <Icon name={{ ios: 'checkmark', android: 'check', web: 'check' }} color={p.onAccent} size={small ? size : 20} />;
     case 'available':
+      return small ? null : <Text style={[type.caption, { color: p.primary, fontWeight: '700', fontSize: 11 }]}>{t('cellOpen')}</Text>;
     case 'open':
-      return small ? null : <Text style={[type.caption, { color: p.primary, fontWeight: '600' }]}>{t('cellOpen')}</Text>;
+      return small ? null : <Text style={[type.caption, { color: p.sub, fontWeight: '500', fontSize: 11 }]}>{t('cellOpen')}</Text>;
     case 'held':
       return small || !name ? (
-        <Icon name={{ ios: 'hourglass', android: 'hourglass_top', web: 'hourglass_top' }} color={p.warn} size={size} />
+        <Icon name={{ ios: 'hourglass', android: 'hourglass_top', web: 'hourglass_top' }} color={p.accentText} size={size} />
       ) : (
-        <Text numberOfLines={1} style={[type.caption, { color: p.warn, fontWeight: '600' }]}>
+        <Text numberOfLines={1} style={[type.caption, { color: p.accentText, fontWeight: '700', fontSize: 11 }]}>
           {name}
         </Text>
       );
     case 'booked':
       return small || !name ? (
-        <Icon name={{ ios: 'person.fill', android: 'person', web: 'person' }} color={p.onPrimary} size={size} />
+        <Icon name={{ ios: 'person.fill', android: 'person', web: 'person' }} color={p.onInk} size={size} />
       ) : (
-        <Text numberOfLines={1} style={[type.caption, { color: p.onPrimary, fontWeight: '600' }]}>
+        <Text numberOfLines={1} style={[type.caption, { color: p.onInk, fontWeight: '700', fontSize: 11 }]}>
           {name}
         </Text>
       );
