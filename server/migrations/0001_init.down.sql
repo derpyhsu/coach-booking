@@ -1,0 +1,13 @@
+DROP TABLE IF EXISTS entitlements;
+DROP TABLE IF EXISTS device_tokens;
+DROP TABLE IF EXISTS outbox;
+DROP TABLE IF EXISTS booking_events;
+DROP TABLE IF EXISTS bookings;
+DROP TABLE IF EXISTS slots;
+DROP TABLE IF EXISTS slot_templates;
+DROP TABLE IF EXISTS pairings;
+DROP TABLE IF EXISTS invite_codes;
+DROP TABLE IF EXISTS provider_settings;
+DROP TABLE IF EXISTS refresh_tokens;
+DROP TABLE IF EXISTS auth_identities;
+DROP TABLE IF EXISTS users;
