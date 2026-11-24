@@ -4,8 +4,14 @@
 
 - `server/` Go 後端（API + 背景工作）
 - `app/` Expo（React Native）App
-- `web/` 邀請落地頁、App Links 驗證檔、隱私權政策
-- `infra/` 部署設定
+- `infra/` 本機資料庫設定
+- `design/` 品牌提案、App 圖示原始檔
+
+文件：
+
+- `AGENTS.md`：開發指令和規則。Cursor、Claude Code、Codex 都會讀這份（`CLAUDE.md` 和 `.cursor/rules/` 指向它）
+- `MOBILE-DESIGN.md`：設計規範
+- `docs/PHONE-TESTING.md`：在 Android 手機上測試
 
 需求與計畫文件在 Claude Docs。
 

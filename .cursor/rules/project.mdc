@@ -1,0 +1,7 @@
+---
+description: Project rules for 教練約課 (Coach Booking)
+alwaysApply: true
+---
+
+Read and follow `AGENTS.md` at the repository root (commands, server and
+app rules). For any UI work also follow `MOBILE-DESIGN.md`.
