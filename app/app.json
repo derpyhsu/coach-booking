@@ -35,6 +35,22 @@
             "image": "./assets/images/splash-icon.png"
           }
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF6A2B",
+          "defaultChannel": "default",
+          "icon": "./assets/images/android-icon-monochrome.png"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用相機掃描教練或學生的邀請 QR code。",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
       ]
     ],
     "experiments": {

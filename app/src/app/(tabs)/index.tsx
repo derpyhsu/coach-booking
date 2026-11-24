@@ -4,6 +4,7 @@ import Animated from 'react-native-reanimated';
 
 import { ActionItem, BookingRow } from '@/components/booking-card';
 import { enterFade, layout } from '@/components/motion';
+import { PushPrompt } from '@/components/push-prompt';
 import { Body, Button, Hero, LoadError, Screen, ScreenHeader, Section, Skeleton, StateView, space } from '@/components/kit';
 import { api, type Booking, type Pairing, type Template, type Today } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -99,6 +100,8 @@ export default function TodayScreen() {
       ) : (
         <Body sub>{t('noNextClass')}</Body>
       )}
+
+      <PushPrompt />
 
       {today.action_needed.length > 0 && (
         <Animated.View entering={enterFade} layout={layout}>

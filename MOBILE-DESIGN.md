@@ -163,3 +163,21 @@ nothing makes you wait. All motion lives in `app/src/components/motion.tsx`.
   shrinking, and never fix a width around a Chinese word.
 - Dates and time ranges go through `lib/time.ts` (`dayLabel`, `span`), never
   hand-built strings.
+
+## Permissions
+
+- **Notifications:** never asked on launch. Today shows a card in our own
+  words ("開啟通知", what you will hear about, for your role) with 以後再說
+  and 開啟通知; only 開啟通知 triggers the one-time system dialog. 以後再說
+  hides the card for good; settings keeps the way back (turn on, or open the
+  phone's settings when the dialog was refused for good).
+- **Camera:** asked only when the user taps 掃描 QR code, with the reason on
+  screen first.
+
+## Pairing by QR code
+
+- The invite QR code encodes the link `coachbooking://invite/<code>`, so the
+  phone's own camera opens the app on it, as does the in-app scanner.
+- The QR code is always dark on white with a quiet zone, in both themes.
+- Scanning or opening the link lands on the pairing screen with the
+  "要與 X 配對嗎？" confirmation already open; nothing pairs without that tap.

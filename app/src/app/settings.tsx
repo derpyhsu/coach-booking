@@ -6,6 +6,7 @@ import { api, type Locale, type MonthCount, type ProviderSettings, type Template
 import { useI18n } from '@/lib/i18n';
 import { useMe, useSession } from '@/lib/session';
 import { span } from '@/lib/time';
+import { enablePush, openSystemSettings, pushStatus, type PushStatus } from '@/lib/push';
 import { useLoad } from '@/lib/use-load';
 
 export default function SettingsScreen() {
@@ -28,6 +29,9 @@ export default function SettingsScreen() {
 
       <Heading>{t('language')}</Heading>
       <LanguagePicker value={locale} onChange={changeLocale} />
+
+      <Heading>{t('notifications')}</Heading>
+      <NotificationSetting />
 
       <Heading>{t('profile')}</Heading>
       <Card>
@@ -232,4 +236,25 @@ function ProviderSection() {
       </Sheet>
     </>
   );
+}
+
+/** Where notifications stand, with the one action that changes it. */
+function NotificationSetting() {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  useEffect(() => {
+    pushStatus().then(setStatus);
+  }, []);
+  if (!status) return null;
+  if (status === 'unsupported') return <Body sub>{t('pushUnsupported')}</Body>;
+  if (status === 'granted') return <Body>{t('pushOn')}</Body>;
+  if (status === 'denied') {
+    return (
+      <>
+        <Body sub>{t('pushDeniedNote')}</Body>
+        <Button label={t('pushOpenSettings')} kind="secondary" onPress={openSystemSettings} />
+      </>
+    );
+  }
+  return <Button label={t('pushEnable')} kind="secondary" onPress={async () => setStatus(await enablePush().catch(() => 'undetermined' as const))} />;
 }

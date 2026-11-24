@@ -1,5 +1,9 @@
-import { useState } from 'react';
-import { Text } from 'react-native';
+import * as Linking from 'expo-linking';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { INVITE_PATH, QRCode } from '@/components/qr';
 
 import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, Sheet, Skeleton, StateView, Title, type, useAction, usePalette } from '@/components/kit';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
@@ -21,7 +25,22 @@ export default function PeopleScreen() {
   const lookup = useAction();
   const sheet = useAction();
 
+  const [showQr, setShowQr] = useState(false);
   const cleanCode = code.replace(/\s/g, '').toLowerCase();
+  const doLookup = (c: string) =>
+    lookup.run(async () => {
+      setNotice(null);
+      setFound(await api<InviteOwner>('GET', `/v1/invites/${encodeURIComponent(c)}`));
+    });
+
+  // arriving from a scanned QR code or an invite link: look the code up at once
+  const { code: linked } = useLocalSearchParams<{ code?: string }>();
+  useEffect(() => {
+    if (!linked) return;
+    setCode(linked);
+    doLookup(linked);
+    router.setParams({ code: undefined });
+  }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen>
@@ -35,24 +54,22 @@ export default function PeopleScreen() {
         </Text>
         <Body sub>{t('myCodeHint')}</Body>
         <Row>
+          <Button label={t('showQr')} icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => setShowQr(true)} />
           <Button label={t('resetCode')} kind="secondary" onPress={() => setResetting(true)} />
         </Row>
       </Card>
 
       <Card>
         <Heading>{t('enterCode')}</Heading>
+        <Button label={t('scanQr')} kind="accent" icon={{ ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' }} onPress={() => router.push('/scan')} />
+        <Body sub>{t('orEnterCode')}</Body>
         <Field label={t('inviteCodeLabel')} value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
         <ErrorText>{lookup.error ? errorText(lookup.error) : null}</ErrorText>
         <Button
           label={t('lookUp')}
           busy={lookup.busy}
           disabled={cleanCode.length < 6}
-          onPress={() =>
-            lookup.run(async () => {
-              setNotice(null);
-              setFound(await api<InviteOwner>('GET', `/v1/invites/${encodeURIComponent(cleanCode)}`));
-            })
-          }
+          onPress={() => doLookup(cleanCode)}
         />
       </Card>
 
@@ -116,6 +133,21 @@ export default function PeopleScreen() {
             <Button label={t('cancel')} kind="secondary" onPress={() => setEnding(null)} />
           </>
         )}
+      </Sheet>
+
+      {/* my invite as a QR code */}
+      <Sheet visible={showQr} onClose={() => setShowQr(false)}>
+        <Title>{t('showQr')}</Title>
+        {invite.data ? (
+          <View style={{ alignItems: 'center', gap: 12 }}>
+            <View style={{ borderRadius: 16, overflow: 'hidden' }}>
+              <QRCode value={Linking.createURL(`${INVITE_PATH}/${invite.data.code}`)} size={232} label={t('showQr')} />
+            </View>
+            <Text style={[type.title, { color: p.text, letterSpacing: 2, fontVariant: ['tabular-nums'] }]}>{invite.data.code.replace(/(.{4})(?=.)/g, '$1 ')}</Text>
+          </View>
+        ) : null}
+        <Body sub>{t('qrHint')}</Body>
+        <Button label={t('ok')} kind="secondary" onPress={() => setShowQr(false)} />
       </Sheet>
 
       {/* confirm new invite code */}

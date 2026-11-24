@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import * as API from './api';
 import { useI18n } from './i18n';
+import { unregisterDevice } from './push';
 
 type State =
   | { status: 'loading' }
@@ -64,6 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await reloadMe();
       },
       signOut: async () => {
+        await unregisterDevice();
         await API.signOut();
         setState({ status: 'signedOut' });
       },

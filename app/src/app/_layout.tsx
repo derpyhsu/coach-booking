@@ -7,6 +7,7 @@ import { useColorScheme, View } from 'react-native';
 import { Intro } from '@/components/motion';
 
 import { I18nProvider, useI18n } from '@/lib/i18n';
+import { usePushWiring } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
@@ -37,6 +38,7 @@ function Routes() {
   }, [loading]);
 
   const [intro, setIntro] = useState(true);
+  usePushWiring(state.status === 'signedIn' && !!me?.role);
   if (loading) return null;
   const signedIn = state.status === 'signedIn';
   const ready = signedIn && !!me?.role;
@@ -54,6 +56,8 @@ function Routes() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="booking/[id]" options={{ title: t('bookingDetail') }} />
         <Stack.Screen name="settings" options={{ title: t('accountAndSettings') }} />
+        <Stack.Screen name="scan" options={{ title: t('scanTitle'), presentation: 'fullScreenModal', headerTransparent: true, headerTintColor: '#FFFFFF' }} />
+        <Stack.Screen name="invite/[code]" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>
       {/* the logo plays once on a cold start, over the first screen */}
