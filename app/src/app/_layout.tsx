@@ -1,18 +1,52 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { I18nProvider, useI18n } from '@/lib/i18n';
+import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function RootLayout() {
+  const scheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+    <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <I18nProvider>
+        <SessionProvider>
+          <Routes />
+        </SessionProvider>
+      </I18nProvider>
     </ThemeProvider>
+  );
+}
+
+// Signed out → login. Signed in without a role → onboarding. Otherwise the app.
+function Routes() {
+  const { state, me } = useSession();
+  const { t } = useI18n();
+  const loading = state.status === 'loading';
+
+  useEffect(() => {
+    if (!loading) SplashScreen.hideAsync();
+  }, [loading]);
+
+  if (loading) return null;
+  const signedIn = state.status === 'signedIn';
+  const ready = signedIn && !!me?.role;
+
+  return (
+    <Stack screenOptions={{ headerBackTitle: t('back') }}>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !ready}>
+        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={ready}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="booking/[id]" options={{ title: t('bookingDetail') }} />
+      </Stack.Protected>
+    </Stack>
   );
 }

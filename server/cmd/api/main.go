@@ -56,6 +56,9 @@ func main() {
 	}
 	api := &apipkg.Server{DB: db, Tokens: auth.Tokens{Secret: secret, AccessTTL: 15 * time.Minute}, Verifiers: verifiers,
 		Push: push.Expo{AccessToken: os.Getenv("EXPO_ACCESS_TOKEN")}}
+	if v := os.Getenv("CORS_ORIGINS"); v != "" {
+		api.CORSOrigins = strings.Split(v, ",")
+	}
 	srv := &http.Server{Addr: addr, Handler: api.Router(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		log.Printf("listening on %s", addr)

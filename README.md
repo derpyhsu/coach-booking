@@ -29,3 +29,4 @@ curl localhost:8080/v1/health                      # {"status":"ok"}
 | `LINE_CHANNEL_ID` | LINE Login channel ID |
 | `DEV_AUTH=1` | 開發用假登入：`POST /v1/auth/dev {"id_token":"dev:<id>:<名字>"}`，正式環境不可開 |
 | `EXPO_ACCESS_TOKEN` | 選填。只有在 Expo 開啟「加強推播安全」時才需要 |
+| `CORS_ORIGINS` | 開發用。允許哪些網址的瀏覽器呼叫 API，例如 `http://localhost:8081`（App 的網頁預覽） |

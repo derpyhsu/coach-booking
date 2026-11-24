@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import { Text } from 'react-native';
+
+import { Body, Button, Card, ErrorText, Field, Heading, Notice, Row, Screen, Sheet, Title, useAction, usePalette } from '@/components/kit';
+import { api, type InviteOwner, type Pairing } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+import { useMe } from '@/lib/session';
+import { useLoad } from '@/lib/use-load';
+
+export default function PeopleScreen() {
+  const me = useMe();
+  const p = usePalette();
+  const { t, errorText } = useI18n();
+  const invite = useLoad(() => api<{ code: string }>('GET', '/v1/me/invite'));
+  const pairings = useLoad(() => api<Pairing[]>('GET', '/v1/pairings'));
+  const [code, setCode] = useState('');
+  const [found, setFound] = useState<InviteOwner | null>(null);
+  const [ending, setEnding] = useState<Pairing | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const lookup = useAction();
+  const sheet = useAction();
+
+  const cleanCode = code.replace(/\s/g, '').toLowerCase();
+
+  return (
+    <Screen>
+      <Title>{t('tabPeople')}</Title>
+      <Notice>{notice}</Notice>
+
+      <Card>
+        <Heading>{t('myCode')}</Heading>
+        <Text selectable style={{ fontSize: 30, fontWeight: '700', letterSpacing: 3, color: p.text, fontVariant: ['tabular-nums'] }}>
+          {invite.data?.code ?? '…'}
+        </Text>
+        <Body sub>{t('myCodeHint')}</Body>
+        <Row>
+          <Button label={t('resetCode')} kind="secondary" onPress={() => setResetting(true)} />
+        </Row>
+      </Card>
+
+      <Card>
+        <Heading>{t('enterCode')}</Heading>
+        <Field label="" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
+        <ErrorText>{lookup.error ? errorText(lookup.error) : null}</ErrorText>
+        <Button
+          label={t('lookUp')}
+          busy={lookup.busy}
+          disabled={cleanCode.length < 6}
+          onPress={() =>
+            lookup.run(async () => {
+              setNotice(null);
+              setFound(await api<InviteOwner>('GET', `/v1/invites/${encodeURIComponent(cleanCode)}`));
+            })
+          }
+        />
+      </Card>
+
+      <Heading>{me.role === 'provider' ? t('myStudents') : t('myCoachesDefault')}</Heading>
+      {pairings.data?.length === 0 && <Body sub>{me.role === 'provider' ? t('noStudents') : t('noCoaches')}</Body>}
+      {pairings.data?.map((x) => (
+        <Card key={x.id}>
+          <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+            <Body style={{ fontWeight: '600', flex: 1 }}>{x.display_name}</Body>
+            <Button label={t('unpair')} kind="danger" onPress={() => setEnding(x)} />
+          </Row>
+        </Card>
+      ))}
+
+      {/* confirm pairing */}
+      <Sheet visible={found !== null} onClose={() => setFound(null)}>
+        {found && (
+          <>
+            <Title>{t('pairWith', { name: found.display_name })}</Title>
+            <ErrorText>{sheet.error ? errorText(sheet.error) : null}</ErrorText>
+            <Button
+              label={t('pair')}
+              busy={sheet.busy}
+              onPress={() =>
+                sheet.run(async () => {
+                  pairings.setData(await api<Pairing[]>('POST', '/v1/pairings', { code: cleanCode }));
+                  setFound(null);
+                  setCode('');
+                  setNotice(t('paired'));
+                })
+              }
+            />
+            <Button label={t('cancel')} kind="secondary" onPress={() => setFound(null)} />
+          </>
+        )}
+      </Sheet>
+
+      {/* confirm unpairing */}
+      <Sheet visible={ending !== null} onClose={() => setEnding(null)}>
+        {ending && (
+          <>
+            <Title>{t('unpair')}</Title>
+            <Body>{t('unpairConfirm', { name: ending.display_name })}</Body>
+            <ErrorText>{sheet.error ? errorText(sheet.error) : null}</ErrorText>
+            <Button
+              label={t('unpair')}
+              kind="danger"
+              busy={sheet.busy}
+              onPress={() =>
+                sheet.run(async () => {
+                  await api('DELETE', `/v1/pairings/${ending.id}`);
+                  setEnding(null);
+                  await pairings.reload();
+                })
+              }
+            />
+            <Button label={t('cancel')} kind="secondary" onPress={() => setEnding(null)} />
+          </>
+        )}
+      </Sheet>
+
+      {/* confirm new invite code */}
+      <Sheet visible={resetting} onClose={() => setResetting(false)}>
+        <Title>{t('resetCode')}</Title>
+        <Body>{t('resetCodeConfirm')}</Body>
+        <ErrorText>{sheet.error ? errorText(sheet.error) : null}</ErrorText>
+        <Button
+          label={t('ok')}
+          busy={sheet.busy}
+          onPress={() =>
+            sheet.run(async () => {
+              invite.setData(await api<{ code: string }>('POST', '/v1/me/invite/reset'));
+              setResetting(false);
+            })
+          }
+        />
+        <Button label={t('cancel')} kind="secondary" onPress={() => setResetting(false)} />
+      </Sheet>
+    </Screen>
+  );
+}

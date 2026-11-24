@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,9 @@ type Server struct {
 	Verifiers map[string]auth.Verifier // "google", "line", "dev"
 	Now       func() time.Time
 	Push      push.Sender // nil: notifications stay queued
+	// CORSOrigins lets a browser on these origins call the API
+	// (the Expo web preview during development). Phones don't need it.
+	CORSOrigins []string
 }
 
 func (s *Server) now() time.Time {
@@ -35,7 +39,7 @@ func (s *Server) now() time.Time {
 
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer, s.cors)
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/health", s.health)
 		r.Post("/auth/{provider}", s.login)
@@ -84,6 +88,24 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && slices.Contains(s.CORSOrigins, origin) {
+			h := w.Header()
+			h.Set("Access-Control-Allow-Origin", origin)
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			h.Add("Vary", "Origin")
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // ---- auth context ----
