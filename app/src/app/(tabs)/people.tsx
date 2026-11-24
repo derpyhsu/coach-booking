@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 
 import { INVITE_PATH, QRCode } from '@/components/qr';
 
-import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, Sheet, Skeleton, StateView, Title, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, Sheet, SkeletonRows, StateView, Title, type, useAction, usePalette } from '@/components/kit';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -43,7 +43,7 @@ export default function PeopleScreen() {
   }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Screen>
+    <Screen onRefresh={() => Promise.all([invite.reload(), pairings.reload()])}>
       <ScreenHeader title={me.role === 'provider' ? t('tabStudents') : t('tabCoaches')} />
       <Notice>{notice}</Notice>
 
@@ -75,7 +75,7 @@ export default function PeopleScreen() {
 
       <Heading>{me.role === 'provider' ? t('myStudents') : t('myCoachesDefault')}</Heading>
       {pairings.error ? <LoadError error={pairings.error} onRetry={pairings.reload} /> : null}
-      {pairings.loading && !pairings.data ? <Skeleton rows={2} height={64} /> : null}
+      {pairings.loading && !pairings.data ? <SkeletonRows rows={2} /> : null}
       {pairings.data?.length === 0 && (
         <StateView kind="empty" title={me.role === 'provider' ? t('noStudents') : t('noCoaches')} />
       )}

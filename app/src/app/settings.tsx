@@ -9,6 +9,7 @@ import { useMe, useSession } from '@/lib/session';
 import { span } from '@/lib/time';
 import { enablePush, openSystemSettings, pushStatus, type PushStatus } from '@/lib/push';
 import { useLoad } from '@/lib/use-load';
+import { openPrivacy } from '@/lib/links';
 import { haptic } from '@/components/motion';
 
 export default function SettingsScreen() {
@@ -82,6 +83,7 @@ export default function SettingsScreen() {
 
       <View style={{ height: 8 }} />
       <Button label={t('signOut')} kind="dangerOutline" onPress={signOut} />
+      <Button label={t('privacyPolicy')} kind="plain" onPress={openPrivacy} />
       <DeleteAccount />
     </Screen>
   );

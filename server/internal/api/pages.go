@@ -11,7 +11,21 @@ import (
 //go:embed pages/*.html
 var pagesFS embed.FS
 
-var deleteAccountHTML = htmltemplate.Must(htmltemplate.ParseFS(pagesFS, "pages/delete-account.html"))
+var (
+	deleteAccountHTML = htmltemplate.Must(htmltemplate.ParseFS(pagesFS, "pages/delete-account.html", "pages/style.html"))
+	privacyHTML       = htmltemplate.Must(htmltemplate.ParseFS(pagesFS, "pages/privacy.html", "pages/style.html"))
+)
+
+// privacyEffective is the privacy policy's effective date. Change it with
+// every meaningful edit to pages/privacy.html.
+const privacyEffective = "2026-11-24"
+
+// GET /privacy: the privacy policy (Google Play and the app link here).
+func (s *Server) privacyPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_ = privacyHTML.Execute(w, struct{ Effective string }{privacyEffective})
+}
 
 type deletePageData struct {
 	Sent    bool

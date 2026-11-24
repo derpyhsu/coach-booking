@@ -5,6 +5,7 @@ import { Body, Button, Card, ErrorText, Field, Heading, LanguagePicker, Screen, 
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { LogoMark } from '@/components/motion';
+import { openPrivacy } from '@/lib/links';
 
 export default function Login() {
   const { t, errorText, locale, setLocale } = useI18n();
@@ -42,6 +43,7 @@ export default function Login() {
         </Card>
       )}
 
+      <Button label={t('loginAgree')} kind="plain" onPress={openPrivacy} />
       <LanguagePicker value={locale} onChange={setLocale} />
     </Screen>
   );

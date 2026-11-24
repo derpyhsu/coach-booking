@@ -99,6 +99,7 @@ func (s *Server) Router() http.Handler {
 	}
 	r.Use(middleware.Logger, middleware.Recoverer, s.cors)
 	authLimit := s.limit(func(l *limits) *ratelimit.Limiter { return l.auth }, clientIP)
+	r.Get("/privacy", s.privacyPage)
 	r.Get("/delete-account", s.deleteAccountPage)
 	r.With(authLimit).Post("/delete-account", s.deleteAccountRequest)
 	r.Route("/v1", func(r chi.Router) {

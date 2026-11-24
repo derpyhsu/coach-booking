@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -16,6 +16,7 @@ import {
   ScreenHeader,
   Sheet,
   Skeleton,
+  SkeletonWeek,
   StateView,
   TOUCH,
   num,
@@ -26,7 +27,7 @@ import {
   usePalette,
   type Palette,
 } from '@/components/kit';
-import { enterFade, haptic, PressableScale, usePop } from '@/components/motion';
+import { Celebrate, enterFade, haptic, PressableScale, usePop } from '@/components/motion';
 import { api, type Booking, type Pairing, type Slot } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -38,12 +39,15 @@ export default function ScheduleScreen() {
   const { t } = useI18n();
   const pairings = useLoad(() => (me.role === 'client' ? api<Pairing[]>('GET', '/v1/pairings') : Promise.resolve([])));
   const [picked, setPicked] = useState<number | null>(null);
+  // the grid hands us its reload, so pulling down refreshes the week too
+  const gridReload = useRef<(() => Promise<void>) | null>(null);
+  const refresh = () => Promise.all([pairings.reload(), gridReload.current?.()]);
 
   if (me.role === 'provider') {
     return (
-      <Screen>
+      <Screen onRefresh={refresh}>
         <ScreenHeader title={t('tabSchedule')} />
-        <WeekGrid providerId={me.id} />
+        <WeekGrid providerId={me.id} reloadRef={gridReload} />
       </Screen>
     );
   }
@@ -51,12 +55,12 @@ export default function ScheduleScreen() {
   const list = pairings.data ?? [];
   const providerId = picked ?? list[0]?.user_id ?? null;
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <ScreenHeader title={t('tabBook')} />
       {pairings.error ? (
         <LoadError error={pairings.error} onRetry={pairings.reload} />
       ) : pairings.loading && !pairings.data ? (
-        <Skeleton rows={4} height={48} />
+        <SkeletonWeek />
       ) : list.length === 0 ? (
         <StateView
           kind="empty"
@@ -74,7 +78,7 @@ export default function ScheduleScreen() {
               ))}
             </Row>
           )}
-          {providerId !== null && <WeekGrid key={providerId} providerId={providerId} />}
+          {providerId !== null && <WeekGrid key={providerId} providerId={providerId} reloadRef={gridReload} />}
         </>
       )}
     </Screen>
@@ -92,7 +96,7 @@ const GAP = space.xs;
  * disappear when booked; they only change state, shown by colour AND a
  * word or icon so it reads without colour too.
  */
-function WeekGrid({ providerId }: { providerId: number }) {
+function WeekGrid({ providerId, reloadRef }: { providerId: number; reloadRef?: MutableRefObject<(() => Promise<void>) | null> }) {
   const me = useMe();
   const isProvider = me.role === 'provider';
   const p = usePalette();
@@ -106,6 +110,8 @@ function WeekGrid({ providerId }: { providerId: number }) {
   );
   const [selected, setSelected] = useState<Cell | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
+  if (reloadRef) reloadRef.current = reload;
   const act = useAction();
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(from, i)), [from.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -147,7 +153,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
         await api('PATCH', `/v1/provider/slots/${selected.slot.id}`, { status: selected.kind === 'closed' ? 'open' : 'closed' });
       } else {
         const b = await api<Booking>('POST', '/v1/bookings', { slot_id: selected.slot.id });
-        haptic.success();
+        setCelebrate(true); // it plays the success haptic
         setDone(b.status === 'pending_approval' ? t('requestSent') : t('booked'));
       }
       setSelected(null);
@@ -186,7 +192,7 @@ function WeekGrid({ providerId }: { providerId: number }) {
       {error ? (
         <LoadError error={error} onRetry={reload} />
       ) : loading && !data ? (
-        <Skeleton rows={4} height={TOUCH} />
+        <SkeletonWeek />
       ) : times.length === 0 ? (
         isProvider ? (
           <StateView
@@ -235,6 +241,8 @@ function WeekGrid({ providerId }: { providerId: number }) {
           ))}
         </Animated.View>
       )}
+
+      {celebrate ? <Celebrate label={done ?? undefined} onDone={() => setCelebrate(false)} /> : null}
 
       <Row style={{ gap: space.md - 4 }}>
         {legend.map((k) => (

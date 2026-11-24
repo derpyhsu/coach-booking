@@ -7,8 +7,8 @@
 //   default ReduceMotion.System turns animations into instant jumps.
 // - Animations run on the UI thread (Reanimated), never with JS timers.
 import * as Haptics from 'expo-haptics';
-import { useEffect, type ReactNode } from 'react';
-import { Platform, Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Platform, Pressable, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -24,6 +24,7 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 
 export const dur = { fast: 120, base: 220, slow: 380 } as const;
@@ -111,6 +112,104 @@ export function useSlideIn(dx: number, delay = 0, duration: number = dur.slow) {
     o.value = withDelay(delay, withTiming(1, { duration, easing: ease }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateX: x.value }] }));
+}
+
+/**
+ * Skeleton shimmer: 0 → 1 over and over, the light sweeping left to right.
+ * Returns null when the phone asks for reduced motion (the skeleton then
+ * just sits still).
+ */
+export function useShimmer(): SharedValue<number> | null {
+  const reduced = useReducedMotion();
+  const x = useSharedValue(0);
+  useEffect(() => {
+    if (reduced) return;
+    x.value = withRepeat(withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad) }), withTiming(1, { duration: 250 })), -1);
+  }, [reduced]); // eslint-disable-line react-hooks/exhaustive-deps
+  return reduced ? null : x;
+}
+
+/**
+ * Text that rolls when it changes: the old value slides up and out, the new
+ * one rises in from below, like a departure board. No motion on first show.
+ */
+export function Rolling({ value, style }: { value: string; style?: StyleProp<TextStyle> }) {
+  const [shown, setShown] = useState({ cur: value, prev: null as string | null });
+  const [h, setH] = useState(0);
+  const t = useSharedValue(1);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setShown((s) => (s.cur === value ? s : { cur: value, prev: s.cur }));
+    t.value = 0;
+    t.value = withTiming(1, { duration: dur.base + 60, easing: ease });
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inStyle = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: (1 - t.value) * h * 0.8 }] }));
+  const outStyle = useAnimatedStyle(() => ({ opacity: 1 - t.value, transform: [{ translateY: -t.value * h * 0.8 }] }));
+  return (
+    <View style={{ overflow: 'hidden' }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
+      <Animated.View style={inStyle}>
+        <Text style={style}>{shown.cur}</Text>
+      </Animated.View>
+      {shown.prev !== null ? (
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, outStyle]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Text style={style}>{shown.prev}</Text>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The "you got it" moment after booking: an orange disc with a check pops
+ * in, and the logo's slanted bars burst out of it and fade. About a second,
+ * then it calls onDone. Reduced motion: the disc just shows, briefly.
+ */
+export function Celebrate({ onDone, label }: { onDone: () => void; label?: string }) {
+  const reduced = useReducedMotion();
+  const disc = useSharedValue(reduced ? 1 : 0.3);
+  const burst = useSharedValue(reduced ? 1 : 0);
+  const fade = useSharedValue(1);
+  useEffect(() => {
+    haptic.success();
+    if (!reduced) {
+      disc.value = withSpring(1, { damping: 10, stiffness: 220, mass: 0.7 });
+      burst.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
+    }
+    fade.value = withDelay(reduced ? 900 : 1000, withTiming(0, { duration: dur.base }, (f) => {
+      if (f) runOnJS(onDone)();
+    }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const wrap = useAnimatedStyle(() => ({ opacity: fade.value }));
+  const discStyle = useAnimatedStyle(() => ({ transform: [{ scale: disc.value }] }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={label}
+      style={[{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }, wrap]}>
+      {Array.from({ length: 10 }, (_, i) => (
+        <BurstBar key={i} angle={(i / 10) * Math.PI * 2 + 0.3} progress={burst} color={i % 3 === 0 ? NAVY : ORANGE} />
+      ))}
+      <Animated.View style={[{ width: 96, height: 96, borderRadius: 48, backgroundColor: ORANGE, alignItems: 'center', justifyContent: 'center' }, discStyle]}>
+        <View style={{ width: 40, height: 22, borderLeftWidth: 7, borderBottomWidth: 7, borderColor: NAVY, transform: [{ translateY: -5 }, { rotate: '-45deg' }] }} />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+function BurstBar({ angle, progress, color }: { angle: number; progress: SharedValue<number>; color: string }) {
+  const a = useAnimatedStyle(() => {
+    const d = 40 + progress.value * 110;
+    return {
+      opacity: progress.value < 0.05 ? 0 : 1 - progress.value * progress.value,
+      transform: [{ translateX: Math.cos(angle) * d }, { translateY: Math.sin(angle) * d }, { rotate: `${angle}rad` }, { skewX: SKEW }, { scaleX: 1 - progress.value * 0.5 }],
+    };
+  });
+  return <Animated.View style={[{ position: 'absolute', width: 26, height: 10, borderRadius: 2, backgroundColor: color }, a]} />;
 }
 
 // ── The logo ────────────────────────────────────────────────────────────────

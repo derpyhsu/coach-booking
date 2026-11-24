@@ -3,7 +3,7 @@ import { Platform, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useState } from 'react';
 
-import { Body, Button, Card, ErrorText, Field, ListRow, LoadError, Notice, Screen, Section, Skeleton, space, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, ListRow, LoadError, Notice, Screen, Section, SkeletonRows, space, type, useAction, usePalette } from '@/components/kit';
 import { enterItem, haptic, layout } from '@/components/motion';
 import { api, type FeedbackThread } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -22,7 +22,7 @@ export default function FeedbackScreen() {
   const send = useAction();
 
   return (
-    <Screen underHeader>
+    <Screen underHeader onRefresh={list.reload}>
       <Body sub>{t('feedbackIntro')}</Body>
       <Card>
         <Field
@@ -57,7 +57,7 @@ export default function FeedbackScreen() {
       {list.error ? (
         <LoadError error={list.error} onRetry={list.reload} />
       ) : !list.data ? (
-        <Skeleton rows={2} height={52} />
+        <SkeletonRows rows={2} />
       ) : list.data.length === 0 ? (
         <Body sub>{t('feedbackNone')}</Body>
       ) : (

@@ -5,7 +5,7 @@ import Animated from 'react-native-reanimated';
 import { ActionItem, BookingRow } from '@/components/booking-card';
 import { enterFade, layout } from '@/components/motion';
 import { PushPrompt } from '@/components/push-prompt';
-import { Body, Button, Hero, LoadError, Screen, ScreenHeader, Section, Skeleton, StateView, space } from '@/components/kit';
+import { Body, Button, Hero, LoadError, Screen, ScreenHeader, Section, SkeletonHero, SkeletonRows, StateView, space } from '@/components/kit';
 import { api, type Booking, type Pairing, type Template, type Today } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -43,8 +43,8 @@ export default function TodayScreen() {
     return (
       <Screen>
         {header}
-        <Skeleton rows={1} height={170} />
-        <Skeleton rows={3} height={48} />
+        <SkeletonHero />
+        <SkeletonRows rows={3} />
       </Screen>
     );
   }
@@ -83,7 +83,7 @@ export default function TodayScreen() {
   const other = (b: Booking) => nameOf(me.role === 'provider' ? b.client_name : b.provider_name);
 
   return (
-    <Screen footer={bookNext}>
+    <Screen footer={bookNext} onRefresh={reload}>
       {header}
 
       {next ? (

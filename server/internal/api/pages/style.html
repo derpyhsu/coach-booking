@@ -1,0 +1,27 @@
+{{define "style"}}<style>
+:root{--bg:#F3F5F9;--card:#FFFFFF;--text:#10172A;--sub:#586274;--border:#E3E7EE;--ink:#16223A;--accent:#FF6A2B;--warn:#FFE3D4}
+@media (prefers-color-scheme: dark){:root{--bg:#0C1220;--card:#161F33;--text:#EEF1F6;--sub:#A3ADBF;--border:#263049;--ink:#22304E;--warn:#3A2418}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.65 "Noto Sans TC",system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--ink);color:#fff;padding:28px 20px 24px}
+header b{display:block;font-size:13px;letter-spacing:.08em;color:#FFB48F}
+header h1{margin:4px 0 0;font-size:24px;line-height:1.3}
+header h1 span{display:block;font-size:17px;font-weight:500;opacity:.8}
+main{max-width:640px;margin:0 auto;padding:8px 16px 48px}
+section{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:4px 20px 12px;margin-top:16px}
+h2{font-size:18px;margin:16px 0 4px;border-left:4px solid var(--accent);padding-left:10px}
+ol,ul{padding-left:22px;margin:8px 0}
+li{margin:4px 0}
+.note{background:var(--warn);border-radius:10px;padding:10px 14px;margin:10px 0}
+.sub{color:var(--sub);font-size:14px}
+a{color:inherit}
+label{display:block;font-weight:700;font-size:15px;margin:14px 0 6px}
+label small{font-weight:400;color:var(--sub)}
+input,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1.5px solid var(--border);border-radius:12px;padding:12px 14px}
+input:focus,textarea:focus{outline:none;border-color:var(--accent)}
+textarea{min-height:96px;resize:vertical}
+button{margin:18px 0 8px;width:100%;height:52px;border:0;border-radius:12px;background:#B42318;color:#fff;font-family:inherit;font-weight:700;font-size:16px;cursor:pointer}
+.ok{background:#E3F4EA;color:#10172A;border-radius:10px;padding:12px 14px;margin:14px 0}
+.err{color:#B42318;font-weight:700}
+.hp{position:absolute;left:-9999px}
+</style>{{end}}

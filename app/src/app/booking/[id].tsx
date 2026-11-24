@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { StatusBadge } from '@/components/booking-card';
 import { Text, View } from 'react-native';
 
-import { Body, Button, ErrorText, Field, Icon, ListRow, LoadError, Notice, Screen, Sheet, Skeleton, Title, num, space, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, ErrorText, Field, Icon, ListRow, LoadError, Notice, Screen, Sheet, SkeletonDetail, Title, num, space, type, useAction, usePalette } from '@/components/kit';
 import { actionPath, api, type Booking, type BookingAction } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -39,7 +39,7 @@ export default function BookingDetail() {
   if (!b) {
     return (
       <Screen underHeader>
-        <Skeleton rows={2} height={96} />
+        <SkeletonDetail />
       </Screen>
     );
   }
@@ -83,7 +83,7 @@ export default function BookingDetail() {
     ) : null;
 
   return (
-    <Screen underHeader footer={actions}>
+    <Screen underHeader footer={actions} onRefresh={reload}>
       <View style={{ gap: space.sm }}>
         <StatusBadge status={b.status} title={b.provider_title} />
         <Text style={[type.label, { color: p.sub, fontWeight: '700', marginTop: space.xs }]}>

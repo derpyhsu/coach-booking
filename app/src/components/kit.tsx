@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,8 +24,8 @@ import { LANGUAGES, useI18n } from '@/lib/i18n';
 import type { Locale } from '@/lib/api';
 import { useMe } from '@/lib/session';
 
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { dur, ease, enterFade, haptic, PressableScale, usePulse, useSlideIn } from './motion';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { dur, ease, enterFade, haptic, PressableScale, Rolling, useShimmer, useSlideIn } from './motion';
 
 /** 8pt grid (4 for fine adjustments). */
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
@@ -91,6 +92,8 @@ const light = {
   warn: '#B03A0A',
   warnSoft: '#FFE3D4',
   muted: '#E3E7EE',
+  /** the light band sweeping over skeletons */
+  shimmer: 'rgba(255,255,255,0.6)',
   placeholder: '#687284',
   ok: '#1E7A46',
 };
@@ -117,6 +120,7 @@ const dark: typeof light = {
   warn: '#FF9C6B',
   warnSoft: '#3A2418',
   muted: '#222C42',
+  shimmer: 'rgba(255,255,255,0.07)',
   placeholder: '#7D879A',
   ok: '#6FD39A',
 };
@@ -135,17 +139,35 @@ export function Screen({
   scroll = true,
   footer,
   underHeader,
+  onRefresh,
 }: {
   children: ReactNode;
   scroll?: boolean;
   footer?: ReactNode;
   /** The screen has a navigation header, which already covers the top inset. */
   underHeader?: boolean;
+  /** Pull down to reload. The spinner stays until the promise settles. */
+  onRefresh?: () => Promise<unknown>;
 }) {
   const p = usePalette();
   const insets = useSafeAreaInsets();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = onRefresh
+    ? () => {
+        haptic.select();
+        setRefreshing(true);
+        onRefresh().finally(() => setRefreshing(false));
+      }
+    : undefined;
   const body = scroll ? (
-    <ScrollView contentContainerStyle={styles.screenBody} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={styles.screenBody}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        refresh ? (
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={p.accent} colors={[p.accent]} progressBackgroundColor={p.card} />
+        ) : undefined
+      }>
       {children}
     </ScrollView>
   ) : (
@@ -334,16 +356,140 @@ export function Notice({ children, tone = 'ok' }: { children: ReactNode; tone?: 
 }
 
 /** Grey blocks shaped like the content that is loading. */
-export function Skeleton({ rows = 3, height = 72 }: { rows?: number; height?: number }) {
-  const p = usePalette();
+/**
+ * Skeletons are drawn in the shape of what is loading (a hero card, list
+ * rows, a week grid), with a slanted band of light sweeping across, the
+ * same slant as the logo. They tell people what is coming, not just "wait".
+ */
+function SkeletonFrame({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { t } = useI18n();
-  const pulse = usePulse();
+  const p = usePalette();
+  const shimmer = useShimmer();
+  const [w, setW] = useState(0);
   return (
-    <Animated.View accessibilityRole="progressbar" accessibilityLabel={t('loading')} style={[{ gap: space.sm }, pulse]}>
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={t('loading')}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      style={[{ overflow: 'hidden' }, style]}>
+      {children}
+      {shimmer && w > 0 ? <ShimmerBand progress={shimmer} width={w} color={p.shimmer} /> : null}
+    </View>
+  );
+}
+
+function ShimmerBand({ progress, width, color }: { progress: SharedValue<number>; width: number; color: string }) {
+  const band = Math.max(80, width * 0.35);
+  const a = useAnimatedStyle(() => ({ transform: [{ translateX: -band * 1.5 + progress.value * (width + band * 2) }, { skewX: '-28deg' }] }));
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -20, bottom: -20, left: 0, width: band, backgroundColor: color }, a]} />;
+}
+
+/** One grey shape inside a skeleton. */
+export function Bone({ w, h, r = radius.sm - 2, style }: { w: number | `${number}%`; h: number; r?: number; style?: StyleProp<ViewStyle> }) {
+  const p = usePalette();
+  return <View style={[{ width: w, height: h, borderRadius: r, backgroundColor: p.muted }, style]} />;
+}
+
+/** Plain blocks, for anything without a dedicated shape. */
+export function Skeleton({ rows = 3, height = 72 }: { rows?: number; height?: number }) {
+  return (
+    <SkeletonFrame style={{ gap: space.sm }}>
       {Array.from({ length: rows }, (_, i) => (
-        <View key={i} style={{ height, borderRadius: radius.md, backgroundColor: p.muted }} />
+        <Bone key={i} w="100%" h={height} r={radius.md} />
       ))}
-    </Animated.View>
+    </SkeletonFrame>
+  );
+}
+
+/** The Today hero card while it loads. */
+export function SkeletonHero() {
+  const p = usePalette();
+  return (
+    <SkeletonFrame style={{ borderRadius: radius.lg, backgroundColor: p.muted, padding: space.md + 4, gap: space.sm + 4, height: 170 }}>
+      <Bone w={90} h={11} style={{ backgroundColor: p.border }} />
+      <Bone w={150} h={44} style={{ backgroundColor: p.border }} />
+      <Bone w={110} h={16} style={{ backgroundColor: p.border }} />
+      <View style={{ position: 'absolute', right: -30, top: -30, bottom: -30, width: 110, backgroundColor: p.border, transform: [{ skewX: '-14deg' }] }} />
+    </SkeletonFrame>
+  );
+}
+
+/** List rows: a day and time on the left, a name, and maybe a status pill. */
+export function SkeletonRows({ rows = 3, showDay }: { rows?: number; showDay?: boolean }) {
+  const p = usePalette();
+  const names: `${number}%`[] = ['46%', '34%', '52%', '40%', '28%'];
+  return (
+    <SkeletonFrame>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md - 2, minHeight: 52, paddingVertical: space.sm, borderBottomWidth: i === rows - 1 ? 0 : 1, borderBottomColor: p.border }}>
+          <View style={{ width: showDay ? 80 : 64, gap: 4 }}>
+            {showDay ? <Bone w={48} h={10} /> : null}
+            <Bone w={46} h={18} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Bone w={names[i % names.length]} h={14} />
+          </View>
+          {i % 2 === 0 ? <Bone w={54} h={22} r={radius.sm - 2} /> : null}
+        </View>
+      ))}
+    </SkeletonFrame>
+  );
+}
+
+/** The week grid: weekday heads, then rows of cells. */
+export function SkeletonWeek({ rows = 4 }: { rows?: number }) {
+  return (
+    <SkeletonFrame style={{ gap: space.xs + 2 }}>
+      <View style={{ flexDirection: 'row', gap: space.xs, paddingLeft: 48 }}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <View key={i} style={{ flex: 1, alignItems: 'center' }}>
+            <Bone w={20} h={10} />
+          </View>
+        ))}
+      </View>
+      {Array.from({ length: rows }, (_, r) => (
+        <View key={r} style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center' }}>
+          <Bone w={40} h={14} style={{ marginRight: space.xs }} />
+          {Array.from({ length: 7 }, (_, i) => (
+            <View key={i} style={{ flex: 1 }}>
+              <Bone w="100%" h={TOUCH} r={radius.sm} />
+            </View>
+          ))}
+        </View>
+      ))}
+    </SkeletonFrame>
+  );
+}
+
+/** A booking's detail page: status, day, big time, then who and where. */
+export function SkeletonDetail() {
+  const p = usePalette();
+  return (
+    <SkeletonFrame style={{ gap: space.sm }}>
+      <Bone w={64} h={24} />
+      <Bone w={120} h={14} style={{ marginTop: space.xs }} />
+      <Bone w={170} h={56} />
+      {[0, 1].map((i) => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md - 4, minHeight: 48, borderBottomWidth: 1, borderBottomColor: p.border, marginTop: i === 0 ? space.md : 0 }}>
+          <Bone w={20} h={20} r={10} />
+          <Bone w={i === 0 ? '40%' : '55%'} h={14} />
+        </View>
+      ))}
+    </SkeletonFrame>
+  );
+}
+
+/** Message bubbles, alternating sides. */
+export function SkeletonBubbles({ rows = 3 }: { rows?: number }) {
+  return (
+    <SkeletonFrame style={{ gap: space.md }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={{ alignItems: i % 2 === 0 ? 'flex-end' : 'flex-start', gap: space.xs }}>
+          <Bone w={90} h={10} />
+          <Bone w={i % 2 === 0 ? '70%' : '60%'} h={56} r={radius.lg} />
+        </View>
+      ))}
+    </SkeletonFrame>
   );
 }
 
@@ -512,7 +658,7 @@ export function Section({ title, count, aside }: { title: string; count?: number
       <Text accessibilityRole="header" style={[type.label, { color: p.text, fontWeight: '700' }]}>
         {title}
       </Text>
-      {count !== undefined ? <Text style={[num.until, { color: p.accentText }]}>{count}</Text> : null}
+      {count !== undefined ? <Rolling value={String(count)} style={[num.until, { color: p.accentText }]} /> : null}
       {aside ? <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{aside}</Text> : null}
     </View>
   );
@@ -599,7 +745,7 @@ export function Hero({
       </Animated.View>
       <Text style={[type.caption, { color: p.inkSub, fontWeight: '700', letterSpacing: 1 }]}>{eyebrow}</Text>
       <Animated.View style={[{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }, timeStyle]}>
-        <Text style={[num.hero, { color: p.onInk }]}>{time}</Text>
+        <Rolling value={time} style={[num.hero, { color: p.onInk }]} />
         {until ? <Text style={[num.until, { color: p.inkSub }]}>{t('until', { time: until })}</Text> : null}
       </Animated.View>
       {title || badge ? (

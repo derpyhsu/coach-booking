@@ -459,6 +459,9 @@ func TestDeleteAccountPage(t *testing.T) {
 	if page := get("/delete-account"); !strings.Contains(page, "刪除帳號") || !strings.Contains(page, `name="account"`) {
 		t.Fatalf("page = %.300s", page)
 	}
+	if page := get("/privacy"); !strings.Contains(page, "隱私權政策") || !strings.Contains(page, "Effective date: 2026") {
+		t.Fatalf("privacy = %.300s", page)
+	}
 	post := func(form url.Values, want int) {
 		resp, err := noRedirect.PostForm(ts.URL+"/delete-account", form)
 		if err != nil {

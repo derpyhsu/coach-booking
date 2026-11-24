@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { Button, ErrorText, Field, LoadError, Screen, Skeleton, radius, space, type, useAction, usePalette } from '@/components/kit';
+import { Button, ErrorText, Field, LoadError, Screen, SkeletonBubbles, radius, space, type, useAction, usePalette } from '@/components/kit';
 import { enterItem, haptic } from '@/components/motion';
 import { api, type FeedbackThread } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -39,7 +39,7 @@ export default function FeedbackThreadScreen() {
   if (!thread.data) {
     return (
       <Screen underHeader>
-        <Skeleton rows={3} height={64} />
+        <SkeletonBubbles />
       </Screen>
     );
   }
@@ -74,7 +74,7 @@ export default function FeedbackThreadScreen() {
   );
 
   return (
-    <Screen underHeader footer={footer}>
+    <Screen underHeader footer={footer} onRefresh={thread.reload}>
       {thread.data.messages.map((m, i) => {
         const mine = !m.from_team;
         return (
