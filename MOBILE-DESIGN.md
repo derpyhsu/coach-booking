@@ -108,7 +108,17 @@ the big time, never the stripe or the card.
     waiting = soft orange with an hourglass; closed = grey with a block icon.
 - **Booking list (student, default):** a 清單 / 週曆 segmented control; the
   place once at the top when every slot shares it; days as headers; rows
-  "20:00 到 21:00" with a grey chevron.
+  "20:00 到 21:00" with a grey chevron. A slot that overlaps the student's
+  class with another coach is dimmed, not tappable, with a warning icon and
+  "跟陳教練的課撞時間".
+- **People (學生 / 教練):** one grouped card of rows, name left, "剩 N 堂"
+  right when credits are tracked (orange at 1 or 0), chevron to the person's
+  page.
+- **Person page:** a 堂數 card with the big italic number (the screen's one),
+  a warning notice at 1 or 0, and for the coach 加減堂數 (primary) and 重設堂數
+  (secondary); then 紀錄 rows (what changed, when, the note, "剩 N" right).
+  停止記堂數 (plain) and 解除配對 (outlined red) at the bottom, each with a
+  confirm sheet.
 - **Booking sheet:** "預約這堂課？", day, big time, place row, the rules in
   words ("開課前 24 小時內取消，需要教練同意。", and "教練確認後才算預約成功。"
   when approval is on), 先不要 (1/3) and 預約這堂課 in orange (2/3).
