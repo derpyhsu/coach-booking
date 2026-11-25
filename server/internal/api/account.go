@@ -95,6 +95,8 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 		// free text this user wrote
 		{`UPDATE bookings SET cancel_reason = NULL WHERE cancelled_by = ?`, []any{me}},
 		{`UPDATE booking_events SET reason = NULL WHERE actor_user_id = ?`, []any{me}},
+		// notes about this person's class credits, on either side
+		{`UPDATE credit_entries ce JOIN pairings p ON p.id = ce.pairing_id SET ce.note = NULL WHERE p.provider_id = ? OR p.client_id = ?`, []any{me, me}},
 		// the person
 		{`UPDATE users SET display_name = '', email = NULL, deleted_at = ? WHERE id = ?`, []any{s.now(), me}},
 	}

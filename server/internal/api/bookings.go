@@ -44,9 +44,9 @@ func (s *Server) createBooking(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 
 	var providerID int64
-	var startAt time.Time
+	var startAt, endAt time.Time
 	var status string
-	err = tx.QueryRowContext(ctx, `SELECT provider_id, start_at, status FROM slots WHERE id = ? FOR UPDATE`, in.SlotID).Scan(&providerID, &startAt, &status)
+	err = tx.QueryRowContext(ctx, `SELECT provider_id, start_at, end_at, status FROM slots WHERE id = ? FOR UPDATE`, in.SlotID).Scan(&providerID, &startAt, &endAt, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeErr(w, http.StatusNotFound, "slot_not_found")
 		return
@@ -71,6 +71,22 @@ func (s *Server) createBooking(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	if status != "open" || !startAt.After(now) || startAt.After(now.Add(time.Duration(p.HorizonDays)*24*time.Hour)) {
 		writeErr(w, http.StatusConflict, "slot_unavailable")
+		return
+	}
+	// a student with several coaches can't be in two classes at once
+	var clash struct {
+		name  string
+		start time.Time
+	}
+	err = tx.QueryRowContext(ctx, `SELECT u.display_name, s.start_at FROM bookings b
+		JOIN slots s ON s.id = b.slot_id JOIN users u ON u.id = b.provider_id
+		WHERE b.client_id = ? AND b.status IN ('pending_approval','booked','cancel_requested')
+		  AND s.start_at < ? AND s.end_at > ? LIMIT 1`, me, endAt, startAt).Scan(&clash.name, &clash.start)
+	if err == nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "time_conflict", "with": clash.name, "start_at": clash.start})
+		return
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		internal(w, err)
 		return
 	}
 	slotStatus, bStatus, key := "booked", booking.Booked, "booking.created"
@@ -217,6 +233,13 @@ func (s *Server) transition(ctx context.Context, id int64, actorID *int64, actio
 	if _, err := tx.ExecContext(ctx, `INSERT INTO booking_events (booking_id, actor_user_id, action, from_status, to_status, reason) VALUES (?, ?, ?, ?, ?, ?)`,
 		id, actorID, action, status, t.To, nullIfEmpty(reason)); err != nil {
 		return err
+	}
+	// a finished class uses one credit, when the coach tracks them; late
+	// cancellations never get here, so they don't use one
+	if t.To == booking.Completed {
+		if err := useCredit(ctx, tx, providerID, clientID, id); err != nil {
+			return err
+		}
 	}
 	if t.Notify != "" {
 		to := clientID
@@ -409,6 +432,9 @@ func (s *Server) monthlyStats(w http.ResponseWriter, r *http.Request) {
 
 // RunJobs expires unanswered pending bookings, completes started classes and
 // keeps slots generated. Called every minute from main.
+// reminderLead is how long before a class the reminder goes out.
+const reminderLead = time.Hour
+
 func (s *Server) RunJobs(ctx context.Context) error {
 	now := s.now()
 	type item struct {
@@ -436,6 +462,54 @@ func (s *Server) RunJobs(ctx context.Context) error {
 	rows.Close()
 	for _, it := range items {
 		if err := s.transition(ctx, it.id, nil, it.action, ""); err != nil && !errors.Is(err, booking.ErrNotAllowed) {
+			return err
+		}
+	}
+	return s.sendReminders(ctx)
+}
+
+// sendReminders pushes "class in an hour" to both sides, once per booking.
+func (s *Server) sendReminders(ctx context.Context) error {
+	now := s.now()
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, provider_id, client_id FROM bookings
+		WHERE status IN ('booked','cancel_requested') AND reminded_at IS NULL AND start_at > ? AND start_at <= ?
+		LIMIT 500`, now, now.Add(reminderLead))
+	if err != nil {
+		return err
+	}
+	type due struct{ id, provider, client int64 }
+	var list []due
+	for rows.Next() {
+		var d due
+		if err := rows.Scan(&d.id, &d.provider, &d.client); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, d)
+	}
+	rows.Close()
+	for _, d := range list {
+		tx, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE bookings SET reminded_at = ? WHERE id = ? AND reminded_at IS NULL`, now, d.id)
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			for _, r := range []struct {
+				to  int64
+				key string
+			}{{d.client, "booking.reminder.client"}, {d.provider, "booking.reminder.provider"}} {
+				if err := s.enqueue(ctx, tx, r.to, r.key, map[string]any{"booking_id": d.id}); err != nil {
+					tx.Rollback()
+					return err
+				}
+			}
+		}
+		if err := tx.Commit(); err != nil {
 			return err
 		}
 	}

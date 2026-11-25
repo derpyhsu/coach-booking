@@ -153,13 +153,15 @@ type pairing struct {
 	// The coach's booking rules, for a student's view (null for a coach's
 	// list of students): shown before booking so nobody is surprised later.
 	CancelCutoffHours *int  `json:"cancel_cutoff_hours,omitempty"`
+	// classes left, when the coach tracks them (null otherwise)
+	CreditsLeft *int `json:"credits_left"`
 	RequireApproval   *bool `json:"require_approval,omitempty"`
 }
 
 // GET /v1/pairings — my students (provider) or my coaches (client).
 func (s *Server) listPairings(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.DB.QueryContext(r.Context(),
-		`SELECT p.id, u.id, u.display_name, ps.cancel_cutoff_hours, ps.require_approval FROM pairings p
+		`SELECT p.id, u.id, u.display_name, ps.cancel_cutoff_hours, ps.require_approval, p.credits_left FROM pairings p
 		 JOIN users u ON u.id = IF(p.provider_id = ?, p.client_id, p.provider_id)
 		 LEFT JOIN provider_settings ps ON ps.user_id = u.id AND u.id = p.provider_id
 		 WHERE (p.provider_id = ? OR p.client_id = ?) AND p.status = 'active' AND u.deleted_at IS NULL
@@ -172,7 +174,7 @@ func (s *Server) listPairings(w http.ResponseWriter, r *http.Request) {
 	out := []pairing{}
 	for rows.Next() {
 		var p pairing
-		if err := rows.Scan(&p.ID, &p.UserID, &p.DisplayName, &p.CancelCutoffHours, &p.RequireApproval); err != nil {
+		if err := rows.Scan(&p.ID, &p.UserID, &p.DisplayName, &p.CancelCutoffHours, &p.RequireApproval, &p.CreditsLeft); err != nil {
 			internal(w, err)
 			return
 		}

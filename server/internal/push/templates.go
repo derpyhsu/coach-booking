@@ -24,6 +24,18 @@ type text struct{ title, body string }
 // Privacy: notifications show on the lock screen, so they never carry the
 // free-text cancellation reason; the app shows it after unlocking.
 var templates = map[string]map[string]text{
+	"booking.reminder.client": {
+		"zh-TW": {"1 小時後上課", "{time} 和 {provider} 的課快開始了。"},
+		"en":    {"Class in an hour", "Your class with {provider} starts at {time}."},
+	},
+	"booking.reminder.provider": {
+		"zh-TW": {"1 小時後上課", "{time} 和 {client} 的課快開始了。"},
+		"en":    {"Class in an hour", "Your class with {client} starts at {time}."},
+	},
+	"credits.updated": {
+		"zh-TW": {"堂數已更新", "{other} 更新了您的堂數，目前剩 {count} 堂。"},
+		"en":    {"Classes updated", "{other} updated your classes. You have {count} left."},
+	},
 	"booking.created": {
 		"zh-TW": {"新的預約", "{client} 預約了 {time} 的課。"},
 		"en":    {"New booking", "{client} booked a class on {time}."},

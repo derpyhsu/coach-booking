@@ -363,6 +363,34 @@ type slotView struct {
 	BookingID  *int64  `json:"booking_id,omitempty"`
 	// client view only
 	Mine bool `json:"mine,omitempty"`
+	// the coach of another class I already have at this time
+	ConflictWith *string `json:"conflict_with,omitempty"`
+}
+
+type busy struct {
+	start, end time.Time
+	with       string
+}
+
+// My active classes (with any coach) in a range, to mark slots that clash.
+func (s *Server) clientBusy(ctx context.Context, me int64, from, to time.Time) ([]busy, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.start_at, s.end_at, u.display_name FROM bookings b
+		JOIN slots s ON s.id = b.slot_id JOIN users u ON u.id = b.provider_id
+		WHERE b.client_id = ? AND b.status IN ('pending_approval','booked','cancel_requested')
+		  AND s.end_at > ? AND s.start_at < ?`, me, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []busy
+	for rows.Next() {
+		var b busy
+		if err := rows.Scan(&b.start, &b.end, &b.with); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
 }
 
 func parseRange(r *http.Request, now time.Time) (time.Time, time.Time, bool) {
@@ -415,6 +443,13 @@ func (s *Server) providerSlots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	horizon := s.now().Add(time.Duration(p.HorizonDays) * 24 * time.Hour)
+	var mineBusy []busy
+	if !isProvider {
+		if mineBusy, err = s.clientBusy(r.Context(), me, from, to.Add(24*time.Hour)); err != nil {
+			internal(w, err)
+			return
+		}
+	}
 	rows, err := s.DB.QueryContext(r.Context(), `SELECT s.id, s.start_at, s.end_at, s.location, s.status, b.id, b.client_id, u.display_name
 		FROM slots s
 		LEFT JOIN bookings b ON b.slot_id = s.id AND b.status IN ('pending_approval','booked','cancel_requested','completed')
@@ -450,6 +485,13 @@ func (s *Server) providerSlots(w http.ResponseWriter, r *http.Request) {
 			v.Mine = clientID.Valid && clientID.Int64 == me
 			if v.Mine {
 				v.BookingID = &bookingID.Int64
+			} else if v.Available {
+				for _, b := range mineBusy {
+					if b.start.Before(v.EndAt) && b.end.After(v.StartAt) {
+						v.ConflictWith = &b.with
+						break
+					}
+				}
 			}
 		}
 		out = append(out, v)

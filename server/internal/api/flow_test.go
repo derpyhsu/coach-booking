@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,10 +34,25 @@ func setup(t *testing.T) (*Server, *httptest.Server, *time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	downs, _ := fs.Glob(migrations.FS, "*.down.sql")
+	// start from an empty database: drop every table, then run the up migrations
+	var tables []string
+	rows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var n string
+		_ = rows.Scan(&n)
+		tables = append(tables, "`"+n+"`")
+	}
+	rows.Close()
+	if len(tables) > 0 {
+		if _, err := db.Exec("SET FOREIGN_KEY_CHECKS = 0; DROP TABLE " + strings.Join(tables, ", ") + "; SET FOREIGN_KEY_CHECKS = 1"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ups, _ := fs.Glob(migrations.FS, "*.up.sql") // sorted: 0001, 0002, ...
-	slices.Reverse(downs)
-	for _, f := range append(downs, ups...) {
+	for _, f := range ups {
 		q, _ := migrations.FS.ReadFile(f)
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", f, err)
@@ -550,5 +564,113 @@ func TestFeedbackInbox(t *testing.T) {
 	_ = s.DB.QueryRow(`SELECT COUNT(*) FROM feedback_threads`).Scan(&n)
 	if n != 0 {
 		t.Fatalf("%d threads left after delete", n)
+	}
+}
+
+// A student with two coaches (pilates and tennis) can't book two classes at
+// the same time: the clashing slot is marked, and booking it is refused.
+func TestTimeConflictAcrossCoaches(t *testing.T) {
+	_, ts, _ := setup(t)
+	pilates := signup(t, ts.URL, "c1", "皮拉提斯", "provider")
+	tennis := signup(t, ts.URL, "c2", "網球", "provider")
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	for _, c := range []*client{pilates, tennis} {
+		code := c.do("GET", "/v1/me/invite", nil, 200)["code"].(string)
+		amy.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
+	}
+	// pilates Wed 19:00-20:00; tennis Wed 19:30-20:30 overlaps it
+	pilates.do("POST", "/v1/provider/templates", map[string]any{"weekday": 3, "start_time": "19:00", "end_time": "20:00", "slot_minutes": 60}, 201)
+	tennis.do("POST", "/v1/provider/templates", map[string]any{"weekday": 3, "start_time": "19:30", "end_time": "21:30", "slot_minutes": 60}, 201)
+
+	var p, tn []slotView
+	amy.doInto("GET", "/v1/providers/1/slots", nil, 200, &p)
+	amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": p[0].ID}, 201)
+
+	amy.doInto("GET", "/v1/providers/2/slots", nil, 200, &tn)
+	if tn[0].ConflictWith == nil || *tn[0].ConflictWith != "皮拉提斯" {
+		t.Fatalf("19:30 slot conflict = %v, want 皮拉提斯", tn[0].ConflictWith)
+	}
+	if tn[1].ConflictWith != nil {
+		t.Fatalf("20:30 slot marked as conflict")
+	}
+	got := amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": tn[0].ID}, 409)
+	if got["error"] != "time_conflict" || got["with"] != "皮拉提斯" {
+		t.Fatalf("clash = %v", got)
+	}
+	amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": tn[1].ID}, 201) // 20:30 is fine
+}
+
+// Optional class credits: set, used by a finished class, adjusted by the
+// coach with a note; a late cancellation doesn't use one. Plus the one-hour
+// reminder to both sides, sent once.
+func TestCreditsAndReminder(t *testing.T) {
+	s, ts, now := setup(t)
+	coach := signup(t, ts.URL, "c1", "陳教練", "provider")
+	amy := signup(t, ts.URL, "s1", "Amy", "client")
+	code := coach.do("GET", "/v1/me/invite", nil, 200)["code"].(string)
+	amy.do("POST", "/v1/pairings", map[string]string{"code": code}, 200)
+	var pairs []pairing
+	coach.doInto("GET", "/v1/pairings", nil, 200, &pairs)
+	pid := pairs[0].ID
+	if pairs[0].CreditsLeft != nil {
+		t.Fatalf("credits tracked before the coach set them")
+	}
+	path := fmt.Sprintf("/v1/pairings/%d/credits", pid)
+	amy.do("POST", path, map[string]any{"set": 5}, 403)                        // students can't change them
+	coach.do("POST", path, map[string]any{"delta": 1}, 409)                    // not tracking yet
+	coach.do("POST", path, map[string]any{"set": 3, "delta": 1}, 400)          // one change at a time
+	coach.do("POST", path, map[string]any{"set": 3, "note": "買 3 堂"}, 200)
+	coach.do("POST", path, map[string]any{"delta": 1, "note": "補登現金"}, 200) // 4
+
+	coach.do("POST", "/v1/provider/templates", map[string]any{"weekday": 3, "start_time": "19:00", "end_time": "21:00", "slot_minutes": 60}, 201)
+	var slots []slotView
+	amy.doInto("GET", "/v1/providers/1/slots", nil, 200, &slots)
+	b1 := amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": slots[0].ID}, 201)
+	b2 := amy.do("POST", "/v1/bookings", map[string]int64{"slot_id": slots[1].ID}, 201)
+
+	// 70 minutes before: no reminder yet; 50 minutes before: one each, once
+	*now = slots[0].StartAt.Add(-70 * time.Minute)
+	if err := s.RunJobs(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	count := func(key string) (n int) {
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM outbox WHERE template_key = ?`, key).Scan(&n)
+		return
+	}
+	if count("booking.reminder.client") != 0 {
+		t.Fatal("reminder sent too early")
+	}
+	*now = slots[0].StartAt.Add(-50 * time.Minute)
+	for range 2 {
+		if err := s.RunJobs(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count("booking.reminder.client") != 1 || count("booking.reminder.provider") != 1 {
+		t.Fatalf("reminders = %d / %d, want 1 / 1", count("booking.reminder.client"), count("booking.reminder.provider"))
+	}
+
+	// a late cancellation the coach approves doesn't use a credit
+	amy.do("POST", fmt.Sprintf("/v1/bookings/%d/cancel", int64(b2["id"].(float64))), map[string]string{"reason": "加班"}, 200)
+	coach.do("POST", fmt.Sprintf("/v1/bookings/%d/approve-cancel-request", int64(b2["id"].(float64))), nil, 200)
+
+	// the first class starts: it completes and uses one credit
+	*now = slots[1].StartAt.Add(time.Minute)
+	if err := s.RunJobs(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		CreditsLeft *int          `json:"credits_left"`
+		Entries     []creditEntry `json:"entries"`
+	}
+	amy.doInto("GET", path, nil, 200, &got)
+	if got.CreditsLeft == nil || *got.CreditsLeft != 3 || len(got.Entries) != 3 || got.Entries[0].Kind != "class" || got.Entries[0].ClassAt == nil {
+		t.Fatalf("credits = %+v", got)
+	}
+	_ = b1
+	coach.do("POST", path, map[string]any{"off": true}, 200)
+	amy.doInto("GET", "/v1/pairings", nil, 200, &pairs)
+	if pairs[0].CreditsLeft != nil {
+		t.Fatalf("credits still tracked after off")
 	}
 }

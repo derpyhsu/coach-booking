@@ -244,6 +244,9 @@ func (s *Server) buildPush(ctx context.Context, o outboxRow) (push.Message, []st
 			return push.Message{}, nil, fmt.Errorf("user %d: %w", by, err)
 		}
 		v.Count = int(payloadInt(o.payload, "cancelled_bookings"))
+		if _, ok := o.payload["credits"]; ok {
+			v.Count = int(payloadInt(o.payload, "credits"))
+		}
 		if key == "pairing.ended" && v.Count > 0 {
 			key = "pairing.ended.with_bookings"
 		}

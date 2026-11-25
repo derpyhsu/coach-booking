@@ -133,6 +133,8 @@ func (s *Server) Router() http.Handler {
 			r.Post("/pairings", s.createPairing)
 			r.Get("/pairings", s.listPairings)
 			r.Delete("/pairings/{id}", s.endPairing)
+			r.Get("/pairings/{id}/credits", s.listCredits)
+			r.Post("/pairings/{id}/credits", s.changeCredits)
 
 			r.Get("/provider/settings", s.getSettings)
 			r.Patch("/provider/settings", s.patchSettings)
