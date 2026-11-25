@@ -70,6 +70,8 @@ export type Slot = {
   booking_id?: number | null;
   // client view
   mine?: boolean;
+  /** the coach of another class I already have at this time */
+  conflict_with?: string;
 };
 
 export type Pairing = { id: number; user_id: number; display_name: string; cancel_cutoff_hours?: number; require_approval?: boolean };

@@ -150,7 +150,8 @@ function WeekGrid({ providerId, reloadRef, rules }: { providerId: number; reload
       if (isProvider) {
         kind = Date.parse(s.start_at) <= now && s.status === 'open' ? 'past' : (s.status ?? 'closed');
       } else {
-        kind = s.mine ? 'mine' : s.available ? 'available' : 'unavailable';
+        // a slot that clashes with my class with another coach can't be booked
+        kind = s.mine ? 'mine' : s.available && !s.conflict_with ? 'available' : 'unavailable';
       }
       cells.set(`${dayKey(s.start_at)} ${time}`, { kind, slot: s });
     }
@@ -488,16 +489,27 @@ function SlotList({ providerId, reloadRef, rules }: { providerId: number; reload
               <ListRow
                 key={s.id}
                 last={i === slots.length - 1}
-                label={`${rangeLabel(s.start_at, s.end_at, weekdays, locale)} ${t('book')}`}
-                onPress={() => (haptic.select(), setDone(null), act.setError(null), setSelected(s))}>
+                label={s.conflict_with ? `${rangeLabel(s.start_at, s.end_at, weekdays, locale)} ${t('clashWith', { name: s.conflict_with })}` : `${rangeLabel(s.start_at, s.end_at, weekdays, locale)} ${t('book')}`}
+                onPress={s.conflict_with ? undefined : () => (haptic.select(), setDone(null), act.setError(null), setSelected(s))}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm, width: 120 }}>
-                  <Text style={[num.row, { color: p.text }]}>{hhmm(s.start_at)}</Text>
+                  <Text style={[num.row, { color: s.conflict_with ? p.sub : p.text }]}>{hhmm(s.start_at)}</Text>
                   <Text style={[num.small, { color: p.sub }]}>{t('until', { time: hhmm(s.end_at) })}</Text>
                 </View>
-                <Text numberOfLines={1} style={[type.label, { color: p.sub, fontWeight: '400', flex: 1 }]}>
-                  {onePlace ? '' : (s.location ?? '')}
-                </Text>
-                <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={20} />
+                {s.conflict_with ? (
+                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                    <Icon name={{ ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' }} color={p.sub} size={16} />
+                    <Text numberOfLines={1} style={[type.label, { color: p.sub, fontWeight: '400', flex: 1 }]}>
+                      {t('clashWith', { name: s.conflict_with })}
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <Text numberOfLines={1} style={[type.label, { color: p.sub, fontWeight: '400', flex: 1 }]}>
+                      {onePlace ? '' : (s.location ?? '')}
+                    </Text>
+                    <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={20} />
+                  </>
+                )}
               </ListRow>
             ))}
           </Animated.View>
