@@ -2,9 +2,10 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { BookingRow } from '@/components/booking-card';
 import { haptic } from '@/components/motion';
-import { Body, Button, Card, CreditBars, ErrorText, Field, ListRow, LoadError, Screen, Section, Segmented, Sheet, SkeletonDetail, Title, num, space, type, useAction, usePalette } from '@/components/kit';
-import { api, type CreditEntry, type Credits, type Pairing } from '@/lib/api';
+import { Body, Button, Card, CreditBars, ErrorText, Field, ListRow, LoadError, Screen, Section, Segmented, Sheet, SkeletonDetail, SkeletonRows, Title, num, space, type, useAction, usePalette } from '@/components/kit';
+import { api, type Booking, type CreditEntry, type Credits, type Pairing } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
 import { dayLabel, hhmm } from '@/lib/time';
@@ -24,6 +25,11 @@ export default function PairingScreen() {
   const isProvider = me.role === 'provider';
   const pairing = useLoad(async () => (await api<Pairing[]>('GET', '/v1/pairings')).find((x) => String(x.id) === id) ?? null, [id]);
   const credits = useLoad(() => api<Credits>('GET', `/v1/pairings/${id}/credits`), [id]);
+  // the next classes with this person (the bookings list covers both roles)
+  const upcoming = useLoad(() => {
+    const now = new Date();
+    return api<Booking[]>('GET', `/v1/bookings?from=${now.toISOString()}&to=${new Date(now.getTime() + 60 * 864e5).toISOString()}`);
+  }, [id]);
   const [editing, setEditing] = useState<Editing>(null);
   const [amount, setAmount] = useState('');
   const [direction, setDirection] = useState<'add' | 'remove'>('add');
@@ -47,6 +53,8 @@ export default function PairingScreen() {
   }
 
   const x = pairing.data;
+  const live = ['pending_approval', 'booked', 'cancel_requested'];
+  const mine = (upcoming.data ?? []).filter((b) => (isProvider ? b.client_id : b.provider_id) === x.user_id && live.includes(b.status));
   const left = credits.data.credits_left;
   const n = parseInt(amount, 10);
   const valid = Number.isFinite(n) && n >= 0 && n <= 999 && (editing !== 'adjust' || n > 0);
@@ -103,6 +111,23 @@ export default function PairingScreen() {
           )
         ) : null}
       </Card>
+
+      <Section title={t('upcomingWith')} count={mine.length || undefined} />
+      {upcoming.error ? <LoadError error={upcoming.error} onRetry={upcoming.reload} /> : null}
+      {!upcoming.data && !upcoming.error ? <SkeletonRows rows={2} showDay /> : null}
+      {upcoming.data && mine.length === 0 ? (
+        <Card>
+          <Body sub>{t('noUpcomingWith')}</Body>
+          {!isProvider ? <Button label={t('bookWithCoach')} kind="accent" onPress={() => router.navigate('/schedule')} /> : null}
+        </Card>
+      ) : null}
+      {mine.length > 0 ? (
+        <View>
+          {mine.slice(0, 5).map((b, i) => (
+            <BookingRow key={b.id} b={b} showDay index={i} last={i === Math.min(mine.length, 5) - 1} />
+          ))}
+        </View>
+      ) : null}
 
       {credits.data.entries.length > 0 || left !== null ? (
         <>

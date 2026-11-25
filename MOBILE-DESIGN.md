@@ -118,10 +118,13 @@ empty-state drawing (`StartMark`: the icon's three bars, middle one orange).
   "20:00 到 21:00" with a grey chevron. A slot that overlaps the student's
   class with another coach is dimmed, not tappable, with a warning icon and
   "跟陳教練的課撞時間".
-- **People (學生 / 教練):** one grouped card of rows, name left, "剩 N 堂"
+- **People (學生 / 教練):** the list leads (pairing tools inline only while
+  it is empty; after that one 邀請學生 / 加入教練 button opens them in a sheet);
+  one grouped card of rows, name left, "剩 N 堂"
   right when credits are tracked (orange at 1 or 0), a navy initial avatar on the left, chevron to the
   person's page.
 - **Person page:** a 堂數 card with the big italic number (the screen's one),
+  then 接下來的課 (up to 5 rows; a student with none gets 去約課),
   a warning notice at 1 or 0, and for the coach 加減堂數 (primary) and 重設堂數
   (secondary); then 紀錄 rows (what changed, when, the note, "剩 N" right).
   停止記堂數 (plain) and 解除配對 (outlined red) at the bottom, each with a

@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 
 import { INVITE_PATH, QRCode } from '@/components/qr';
 
-import { Avatar, Body, Button, Card, Icon, num, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, ListRow, Sheet, SkeletonRows, Title, space, type, useAction, usePalette } from '@/components/kit';
+import { Avatar, Body, Button, Card, Icon, num, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, Section, ListRow, Sheet, SkeletonRows, Title, space, type, useAction, usePalette } from '@/components/kit';
 import { enterFade } from '@/components/motion';
 import Animated from 'react-native-reanimated';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
@@ -28,12 +28,15 @@ export default function PeopleScreen() {
   const sheet = useAction();
 
   const [showQr, setShowQr] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [showOtherWay, setOtherWay] = useState(false);
   const cleanCode = code.replace(/\s/g, '').toLowerCase();
   const doLookup = (c: string) =>
     lookup.run(async () => {
       setNotice(null);
       setJustPaired(false);
       setFound(await api<InviteOwner>('GET', `/v1/invites/${encodeURIComponent(c)}`));
+      setInviting(false);
     });
 
   // arriving from a scanned QR code or an invite link: look the code up at once
@@ -47,7 +50,7 @@ export default function PeopleScreen() {
 
   const isProvider = me.role === 'provider';
   const myCode = (
-    <Card>
+    <View style={{ gap: space.sm }}>
       <Heading>{t('myCode')}</Heading>
       <Text selectable accessibilityLabel={invite.data?.code.split('').join(' ')} style={[type.display, { letterSpacing: 2, color: p.text, fontWeight: '800', fontVariant: ['tabular-nums'] }]}>
         {invite.data?.code.replace(/(.{4})(?=.)/g, '$1 ') ?? '…'}
@@ -55,20 +58,28 @@ export default function PeopleScreen() {
       <Body sub>{t('myCodeHint')}</Body>
       <Row>
         <Button label={t('showQr')} icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => setShowQr(true)} />
-        <Button label={t('resetCode')} kind="secondary" onPress={() => setResetting(true)} />
+        <Button label={t('resetCode')} kind="secondary" onPress={() => (setInviting(false), setResetting(true))} />
       </Row>
-    </Card>
+    </View>
   );
   const enterCode = (
-    <Card>
+    <View style={{ gap: space.sm }}>
       <Heading>{t('enterCode')}</Heading>
-      <Button label={t('scanQr')} kind={isProvider ? 'secondary' : 'accent'} icon={{ ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' }} onPress={() => router.push('/scan')} />
+      <Button label={t('scanQr')} kind={isProvider ? 'secondary' : 'accent'} icon={{ ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' }} onPress={() => (setInviting(false), router.push('/scan'))} />
       <Body sub>{t('orEnterCode')}</Body>
       <Field label={t('inviteCodeLabel')} value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
       <ErrorText>{lookup.error ? errorText(lookup.error) : null}</ErrorText>
       <Button label={t('pairAction')} busy={lookup.busy} disabled={cleanCode.length < 6} onPress={() => doLookup(cleanCode)} />
-    </Card>
+    </View>
   );
+  // the way to pair: a coach mostly shares a code, a student mostly enters one
+  const firstWay = isProvider ? myCode : enterCode;
+  const otherWay = isProvider ? (
+    <Button label={t('enterTheirCode')} kind="plain" onPress={() => setOtherWay(true)} />
+  ) : (
+    <Button label={t('showMyQrToCoach')} kind="plain" icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => (setInviting(false), setShowQr(true))} />
+  );
+  const hasPeople = !!pairings.data?.length;
 
   return (
     <Screen onRefresh={() => Promise.all([invite.reload(), pairings.reload()])}>
@@ -85,31 +96,51 @@ export default function PeopleScreen() {
         <Notice>{notice}</Notice>
       )}
 
-      {/* a coach shares their code; a student enters one */}
-      {isProvider ? myCode : enterCode}
-
-      <Heading>{isProvider ? t('myStudents') : t('myCoachesDefault')}</Heading>
       {pairings.error ? <LoadError error={pairings.error} onRetry={pairings.reload} /> : null}
       {pairings.loading && !pairings.data ? <SkeletonRows rows={2} /> : null}
-      {pairings.data?.length === 0 && <Body sub>{isProvider ? t('noStudents') : t('noCoaches')}</Body>}
-      {pairings.data?.length ? (
-        <Card style={{ paddingVertical: space.xs, gap: 0 }}>
-          {pairings.data.map((x, i) => (
-            <ListRow key={x.id} last={i === pairings.data!.length - 1} onPress={() => router.push(`/pairing/${x.id}`)} label={x.credits_left === null ? x.display_name : `${x.display_name} ${t('creditsLeftShort', { n: x.credits_left })}`}>
-              <Avatar name={x.display_name} />
-              <Text numberOfLines={1} style={[type.body, { color: p.text, fontWeight: '600', flex: 1 }]}>
-                {x.display_name}
-              </Text>
-              {x.credits_left !== null ? (
-                <Text style={[num.small, { color: x.credits_left <= 1 ? p.accentText : p.sub, fontWeight: x.credits_left <= 1 ? '700' : '500' }]}>{t('creditsLeftShort', { n: x.credits_left })}</Text>
-              ) : null}
-              <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={20} />
-            </ListRow>
-          ))}
-        </Card>
+
+      {/* nobody yet: pairing is the whole job of this screen, so show it inline */}
+      {pairings.data && !hasPeople ? (
+        <>
+          <Body sub>{isProvider ? t('noStudents') : t('noCoaches')}</Body>
+          <Card>{firstWay}</Card>
+          {isProvider ? <Card>{enterCode}</Card> : otherWay}
+        </>
       ) : null}
 
-      {isProvider ? enterCode : <Button label={t('showMyQrToCoach')} kind="plain" icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => setShowQr(true)} />}
+      {hasPeople ? (
+        <>
+          <Section title={isProvider ? t('myStudents') : t('myCoachesDefault')} count={pairings.data!.length} />
+          <Card style={{ paddingVertical: space.xs, gap: 0 }}>
+            {pairings.data!.map((x, i) => (
+              <ListRow key={x.id} last={i === pairings.data!.length - 1} onPress={() => router.push(`/pairing/${x.id}`)} label={x.credits_left === null ? x.display_name : `${x.display_name} ${t('creditsLeftShort', { n: x.credits_left })}`}>
+                <Avatar name={x.display_name} />
+                <Text numberOfLines={1} style={[type.body, { color: p.text, fontWeight: '600', flex: 1 }]}>
+                  {x.display_name}
+                </Text>
+                {x.credits_left !== null ? (
+                  <Text style={[num.small, { color: x.credits_left <= 1 ? p.accentText : p.sub, fontWeight: x.credits_left <= 1 ? '700' : '500' }]}>{t('creditsLeftShort', { n: x.credits_left })}</Text>
+                ) : null}
+                <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={20} />
+              </ListRow>
+            ))}
+          </Card>
+          <Button
+            label={isProvider ? t('inviteStudent') : t('addCoach')}
+            kind="secondary"
+            icon={{ ios: 'person.badge.plus', android: 'person_add', web: 'person_add' }}
+            onPress={() => (setOtherWay(false), setInviting(true))}
+          />
+        </>
+      ) : null}
+
+      {/* invite: the same pairing tools, in a sheet once the list exists */}
+      <Sheet visible={inviting} onClose={() => setInviting(false)}>
+        <Title>{isProvider ? t('inviteStudent') : t('addCoach')}</Title>
+        {firstWay}
+        {isProvider && showOtherWay ? enterCode : otherWay}
+        <Button label={t('close')} kind="secondary" onPress={() => setInviting(false)} />
+      </Sheet>
 
       {/* confirm pairing */}
       <Sheet visible={found !== null} onClose={() => setFound(null)}>
