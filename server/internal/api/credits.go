@@ -23,7 +23,7 @@ type creditEntry struct {
 }
 
 // useCredit takes one credit for a finished class, if the pair tracks them.
-func useCredit(ctx context.Context, tx *sql.Tx, providerID, clientID, bookingID int64) error {
+func useCredit(ctx context.Context, tx *sql.Tx, now time.Time, providerID, clientID, bookingID int64) error {
 	var pid int64
 	var left sql.NullInt64
 	err := tx.QueryRowContext(ctx, `SELECT id, credits_left FROM pairings
@@ -37,7 +37,7 @@ func useCredit(ctx context.Context, tx *sql.Tx, providerID, clientID, bookingID 
 	if _, err := tx.ExecContext(ctx, `UPDATE pairings SET credits_left = ? WHERE id = ?`, bal, pid); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO credit_entries (pairing_id, kind, delta, balance, booking_id) VALUES (?, 'class', -1, ?, ?)`, pid, bal, bookingID)
+	_, err = tx.ExecContext(ctx, `INSERT INTO credit_entries (pairing_id, kind, delta, balance, booking_id, created_at) VALUES (?, 'class', -1, ?, ?, ?)`, pid, bal, bookingID, now)
 	return err
 }
 
@@ -164,8 +164,8 @@ func (s *Server) changeCredits(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO credit_entries (pairing_id, kind, delta, balance, note, actor_user_id) VALUES (?, ?, ?, ?, ?, ?)`,
-		id, kind, delta, bal, nullIfEmpty(note), me); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO credit_entries (pairing_id, kind, delta, balance, note, actor_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		id, kind, delta, bal, nullIfEmpty(note), me, s.now()); err != nil {
 		internal(w, err)
 		return
 	}

@@ -74,7 +74,26 @@ export type Slot = {
   conflict_with?: string;
 };
 
-export type Pairing = { id: number; user_id: number; display_name: string; cancel_cutoff_hours?: number; require_approval?: boolean };
+export type Pairing = {
+  id: number;
+  user_id: number;
+  display_name: string;
+  /** null when the coach doesn't track class credits */
+  credits_left: number | null;
+  cancel_cutoff_hours?: number;
+  require_approval?: boolean;
+};
+
+export type CreditEntry = {
+  kind: 'set' | 'adjust' | 'class' | 'off';
+  delta: number;
+  balance: number | null;
+  note: string | null;
+  /** the class that used it (kind = class) */
+  class_at: string | null;
+  created_at: string;
+};
+export type Credits = { credits_left: number | null; entries: CreditEntry[] };
 export type InviteOwner = { user_id: number; display_name: string; role: Role };
 
 export type ProviderSettings = {

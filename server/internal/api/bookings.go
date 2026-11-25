@@ -237,7 +237,7 @@ func (s *Server) transition(ctx context.Context, id int64, actorID *int64, actio
 	// a finished class uses one credit, when the coach tracks them; late
 	// cancellations never get here, so they don't use one
 	if t.To == booking.Completed {
-		if err := useCredit(ctx, tx, providerID, clientID, id); err != nil {
+		if err := useCredit(ctx, tx, s.now(), providerID, clientID, id); err != nil {
 			return err
 		}
 	}

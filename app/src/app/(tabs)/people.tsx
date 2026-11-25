@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 
 import { INVITE_PATH, QRCode } from '@/components/qr';
 
-import { Body, Button, Card, ErrorText, Field, Heading, ListRow, LoadError, Notice, Row, Screen, ScreenHeader, Sheet, SkeletonRows, Title, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, SettingRow, Sheet, SkeletonRows, Title, type, useAction, usePalette } from '@/components/kit';
 import { enterFade } from '@/components/motion';
 import Animated from 'react-native-reanimated';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
@@ -21,7 +21,6 @@ export default function PeopleScreen() {
   const pairings = useLoad(() => api<Pairing[]>('GET', '/v1/pairings'));
   const [code, setCode] = useState('');
   const [found, setFound] = useState<InviteOwner | null>(null);
-  const [ending, setEnding] = useState<Pairing | null>(null);
   const [resetting, setResetting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [justPaired, setJustPaired] = useState(false);
@@ -94,14 +93,18 @@ export default function PeopleScreen() {
       {pairings.loading && !pairings.data ? <SkeletonRows rows={2} /> : null}
       {pairings.data?.length === 0 && <Body sub>{isProvider ? t('noStudents') : t('noCoaches')}</Body>}
       {pairings.data?.length ? (
-        <View>
+        <Card style={{ paddingVertical: 0, gap: 0 }}>
           {pairings.data.map((x, i) => (
-            <ListRow key={x.id} last={i === pairings.data!.length - 1}>
-              <Text style={[type.body, { color: p.text, fontWeight: '600', flex: 1 }]}>{x.display_name}</Text>
-              <Button label={t('unpair')} kind="plain" onPress={() => setEnding(x)} />
-            </ListRow>
+            <SettingRow
+              key={x.id}
+              last={i === pairings.data!.length - 1}
+              label={x.display_name}
+              value={x.credits_left === null ? undefined : t('creditsLeftShort', { n: x.credits_left })}
+              tone={x.credits_left !== null && x.credits_left <= 1 ? 'accent' : undefined}
+              onPress={() => router.push(`/pairing/${x.id}`)}
+            />
           ))}
-        </View>
+        </Card>
       ) : null}
 
       {isProvider ? enterCode : <Button label={t('showMyQrToCoach')} kind="plain" icon={{ ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' }} onPress={() => setShowQr(true)} />}
@@ -126,30 +129,6 @@ export default function PeopleScreen() {
               }
             />
             <Button label={t('cancel')} kind="secondary" onPress={() => setFound(null)} />
-          </>
-        )}
-      </Sheet>
-
-      {/* confirm unpairing */}
-      <Sheet visible={ending !== null} onClose={() => setEnding(null)}>
-        {ending && (
-          <>
-            <Title>{t('unpair')}</Title>
-            <Body>{t('unpairConfirm', { name: ending.display_name })}</Body>
-            <ErrorText>{sheet.error ? errorText(sheet.error) : null}</ErrorText>
-            <Button
-              label={t('unpair')}
-              kind="danger"
-              busy={sheet.busy}
-              onPress={() =>
-                sheet.run(async () => {
-                  await api('DELETE', `/v1/pairings/${ending.id}`);
-                  setEnding(null);
-                  await pairings.reload();
-                })
-              }
-            />
-            <Button label={t('cancel')} kind="secondary" onPress={() => setEnding(null)} />
           </>
         )}
       </Sheet>

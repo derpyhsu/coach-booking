@@ -56,6 +56,7 @@ function Routes() {
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="booking/[id]" options={{ title: t('bookingDetail') }} />
+        <Stack.Screen name="pairing/[id]" options={{ title: '' }} />
         <Stack.Screen name="settings" options={{ title: t('accountAndSettings') }} />
         <Stack.Screen name="hours" options={{ title: t('weeklySlots') }} />
         <Stack.Screen name="feedback/index" options={{ title: t('feedback') }} />

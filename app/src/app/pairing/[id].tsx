@@ -1,0 +1,206 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { haptic } from '@/components/motion';
+import { Body, Button, Card, ErrorText, Field, ListRow, LoadError, Notice, Screen, Section, Segmented, Sheet, SkeletonDetail, Title, num, space, type, useAction, usePalette } from '@/components/kit';
+import { api, type CreditEntry, type Credits, type Pairing } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+import { useMe } from '@/lib/session';
+import { dayLabel, hhmm } from '@/lib/time';
+import { useLoad } from '@/lib/use-load';
+
+type Editing = 'set' | 'adjust' | 'off' | 'end' | null;
+
+/**
+ * One student (for a coach) or one coach (for a student): how many classes
+ * are left, why the number changed, and the controls to change it.
+ */
+export default function PairingScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useMe();
+  const p = usePalette();
+  const { t, errorText } = useI18n();
+  const isProvider = me.role === 'provider';
+  const pairing = useLoad(async () => (await api<Pairing[]>('GET', '/v1/pairings')).find((x) => String(x.id) === id) ?? null, [id]);
+  const credits = useLoad(() => api<Credits>('GET', `/v1/pairings/${id}/credits`), [id]);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [amount, setAmount] = useState('');
+  const [direction, setDirection] = useState<'add' | 'remove'>('add');
+  const [note, setNote] = useState('');
+  const action = useAction();
+
+  const loadError = pairing.error ?? credits.error;
+  if (loadError) {
+    return (
+      <Screen underHeader>
+        <LoadError error={loadError} onRetry={() => Promise.all([pairing.reload(), credits.reload()])} />
+      </Screen>
+    );
+  }
+  if (!pairing.data || !credits.data) {
+    return (
+      <Screen underHeader>
+        <SkeletonDetail />
+      </Screen>
+    );
+  }
+
+  const x = pairing.data;
+  const left = credits.data.credits_left;
+  const n = parseInt(amount, 10);
+  const valid = Number.isFinite(n) && n >= 0 && n <= 999 && (editing !== 'adjust' || n > 0);
+  const after = editing === 'adjust' && left !== null && valid ? left + (direction === 'add' ? n : -n) : null;
+
+  const open = (e: Editing) => {
+    action.setError(null);
+    setAmount(e === 'set' && left !== null ? String(left) : '');
+    setDirection('add');
+    setNote('');
+    setEditing(e);
+  };
+  const close = () => setEditing(null);
+  const save = () =>
+    action.run(async () => {
+      const body =
+        editing === 'off' ? { off: true } : editing === 'set' ? { set: n, note: note.trim() } : { delta: direction === 'add' ? n : -n, note: note.trim() };
+      await api('POST', `/v1/pairings/${x.id}/credits`, body);
+      haptic.success();
+      close();
+      await credits.reload();
+    });
+
+  return (
+    <Screen underHeader onRefresh={() => Promise.all([pairing.reload(), credits.reload()])}>
+      <Stack.Screen options={{ title: x.display_name }} />
+
+      <Card>
+        <Text style={[type.label, { color: p.sub, fontWeight: '700' }]}>{t('creditsTitle')}</Text>
+        {left === null ? (
+          <Body sub>{isProvider ? t('creditsOffCoach') : t('creditsOffClient')}</Body>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
+            <Text accessibilityLabel={t('creditsLeftShort', { n: left })} style={[num.hero, { color: left <= 1 ? p.accentText : p.text }]}>
+              {left}
+            </Text>
+            <Text style={[num.until, { color: p.sub }]}>{t('creditsUnit')}</Text>
+          </View>
+        )}
+        {left !== null && left <= 1 ? <Notice tone="warn">{isProvider ? t('creditsLow', { n: left }) : t('creditsLowClient', { n: left })}</Notice> : null}
+        {isProvider ? (
+          left === null ? (
+            <Button label={t('creditsStart')} kind="accent" onPress={() => open('set')} />
+          ) : (
+            <>
+              <Button label={t('creditsAdjust')} onPress={() => open('adjust')} />
+              <Button label={t('creditsSet')} kind="secondary" onPress={() => open('set')} />
+            </>
+          )
+        ) : null}
+      </Card>
+
+      {credits.data.entries.length > 0 || left !== null ? (
+        <>
+          <Section title={t('creditsHistory')} />
+          {credits.data.entries.length === 0 ? (
+            <Body sub>{t('creditsNoHistory')}</Body>
+          ) : (
+            <Card style={{ paddingVertical: 0, gap: 0 }}>
+              {credits.data.entries.map((e, i) => (
+                <EntryRow key={i} e={e} last={i === credits.data!.entries.length - 1} />
+              ))}
+            </Card>
+          )}
+        </>
+      ) : null}
+
+      <View style={{ gap: space.sm, marginTop: space.md }}>
+        {isProvider && left !== null ? <Button label={t('creditsStop')} kind="plain" onPress={() => open('off')} /> : null}
+        <Button label={t('pairingEnd')} kind="dangerOutline" onPress={() => open('end')} />
+      </View>
+
+      {/* set or adjust the number */}
+      <Sheet visible={editing === 'set' || editing === 'adjust'} onClose={close}>
+        <Title>{editing === 'adjust' ? t('creditsAdjust') : left === null ? t('creditsStart') : t('creditsSet')}</Title>
+        {editing === 'adjust' ? (
+          <Segmented
+            options={[
+              { value: 'add', label: t('creditsAdd') },
+              { value: 'remove', label: t('creditsRemove') },
+            ]}
+            value={direction}
+            onChange={setDirection}
+          />
+        ) : null}
+        <Field
+          label={editing === 'adjust' ? t('creditsHowMany') : t('creditsNewTotal')}
+          value={amount}
+          onChangeText={(v) => setAmount(v.replace(/\D/g, '').slice(0, 3))}
+          keyboardType="number-pad"
+          hint={after !== null ? t('creditsAfter', { n: after }) : undefined}
+        />
+        <Field label={t('creditsNote')} value={note} onChangeText={setNote} maxLength={200} placeholder={t('creditsNotePlaceholder')} />
+        <ErrorText>{action.error ? errorText(action.error) : null}</ErrorText>
+        <Button label={t('save')} busy={action.busy} disabled={!valid} onPress={save} />
+        <Button label={t('cancel')} kind="secondary" onPress={close} />
+      </Sheet>
+
+      {/* stop tracking */}
+      <Sheet visible={editing === 'off'} onClose={close}>
+        <Title>{t('creditsStop')}</Title>
+        <Body>{t('creditsStopConfirm')}</Body>
+        <ErrorText>{action.error ? errorText(action.error) : null}</ErrorText>
+        <Button label={t('creditsStop')} kind="danger" busy={action.busy} onPress={save} />
+        <Button label={t('cancel')} kind="secondary" onPress={close} />
+      </Sheet>
+
+      {/* end the pairing */}
+      <Sheet visible={editing === 'end'} onClose={close}>
+        <Title>{t('unpair')}</Title>
+        <Body>{t('unpairConfirm', { name: x.display_name })}</Body>
+        <ErrorText>{action.error ? errorText(action.error) : null}</ErrorText>
+        <Button
+          label={t('unpair')}
+          kind="danger"
+          busy={action.busy}
+          onPress={() =>
+            action.run(async () => {
+              await api('DELETE', `/v1/pairings/${x.id}`);
+              close();
+              router.back();
+            })
+          }
+        />
+        <Button label={t('cancel')} kind="secondary" onPress={close} />
+      </Sheet>
+    </Screen>
+  );
+}
+
+/** One change to the number: what happened, the note, and the balance after. */
+function EntryRow({ e, last }: { e: CreditEntry; last: boolean }) {
+  const p = usePalette();
+  const { t, weekdays, locale } = useI18n();
+  const what =
+    e.kind === 'set'
+      ? t('entry_set', { n: e.balance ?? 0 })
+      : e.kind === 'class'
+        ? t('entry_class')
+        : e.kind === 'off'
+          ? t('entry_off')
+          : e.delta > 0
+            ? t('entry_adjust_add', { n: e.delta })
+            : t('entry_adjust_remove', { n: -e.delta });
+  const when = e.class_at ?? e.created_at;
+  const sub = e.kind === 'class' && e.class_at ? t('classOn', { when: `${dayLabel(e.class_at, weekdays, locale)} ${hhmm(e.class_at)}` }) : `${dayLabel(when, weekdays, locale)} ${hhmm(when)}`;
+  return (
+    <ListRow last={last}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[type.bodyStrong, { color: p.text }]}>{what}</Text>
+        <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>{sub}</Text>
+        {e.note ? <Text style={[type.body, { color: p.text }]}>{e.note}</Text> : null}
+      </View>
+      {e.balance !== null ? <Text style={[num.row, { color: p.sub }]}>{t('entryBalance', { n: e.balance })}</Text> : null}
+    </ListRow>
+  );
+}
