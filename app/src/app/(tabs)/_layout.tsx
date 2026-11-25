@@ -4,7 +4,7 @@ import { View, type ColorValue } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { usePalette } from '@/components/kit';
+import { START_SKEW, usePalette } from '@/components/kit';
 import { dur, ease, haptic, usePop } from '@/components/motion';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -23,7 +23,9 @@ function TabIcon({ name, color, focused }: { name: SymbolViewProps['name']; colo
       <Animated.View style={focused ? pop : undefined}>
         <SymbolView name={name} tintColor={color} size={24} />
       </Animated.View>
-      <Animated.View style={[{ position: 'absolute', top: -9, width: 16, height: 3, borderRadius: 2, backgroundColor: p.accent }, dash]} />
+      <Animated.View style={[{ position: 'absolute', top: -10, width: 18, height: 4 }, dash]}>
+        <View style={{ flex: 1, borderRadius: 1, backgroundColor: p.accent, transform: [{ skewX: START_SKEW }] }} />
+      </Animated.View>
     </View>
   );
 }

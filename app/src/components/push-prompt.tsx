@@ -6,8 +6,8 @@ import { useI18n } from '@/lib/i18n';
 import { dismissPrompt, enablePush, promptDismissed, pushStatus } from '@/lib/push';
 import { useMe } from '@/lib/session';
 
-import { Button, Icon, radius, space, type, usePalette } from './kit';
-import { enterFade, exitFade, haptic, layout } from './motion';
+import { Icon, radius, space, TOUCH, type, usePalette } from './kit';
+import { enterFade, exitFade, haptic, layout, PressableScale } from './motion';
 
 // On the web preview there is no push; show the card in development anyway
 // so the design can be reviewed there.
@@ -43,39 +43,37 @@ export function PushPrompt() {
       entering={enterFade}
       exiting={exitFade}
       layout={layout}
-      style={{ backgroundColor: p.card, borderRadius: radius.lg - 2, padding: space.md, gap: space.md - 4, borderWidth: 0 }}>
-      <View style={{ flexDirection: 'row', gap: space.sm + 2, alignItems: 'flex-start' }}>
-        <Icon name={{ ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' }} color={p.sub} size={22} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[type.bodyStrong, { color: p.text }]}>{t('pushPromptTitle')}</Text>
-          <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>
-            {me.role === 'provider' ? t('pushPromptBodyProvider') : t('pushPromptBodyClient')}
-          </Text>
-        </View>
+      style={{ backgroundColor: p.card, borderRadius: radius.lg - 2, paddingLeft: space.md, paddingRight: space.xs, paddingVertical: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}>
+      <Icon name={{ ios: 'bell.badge', android: 'notifications_active', web: 'notifications_active' }} color={p.sub} size={22} />
+      <View style={{ flex: 1, gap: 2, paddingVertical: space.sm }}>
+        <Text style={[type.bodyStrong, { color: p.text }]}>{t('pushPromptTitle')}</Text>
+        <Text style={[type.label, { color: p.sub, fontWeight: '400' }]}>
+          {me.role === 'provider' ? t('pushPromptBodyProvider') : t('pushPromptBodyClient')}
+        </Text>
       </View>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <View style={{ flex: 1 }}>
-          <Button label={t('pushLater')} kind="secondary" onPress={close} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            label={t('pushEnable')}
-            busy={busy}
-            onPress={async () => {
-              setBusy(true);
-              try {
-                const s = await enablePush();
-                if (s === 'granted') haptic.success();
-              } catch {
-                // registration failed (offline?): it is retried on next start
-              } finally {
-                setBusy(false);
-                close();
-              }
-            }}
-          />
-        </View>
-      </View>
+      {/* one quiet row, not a second primary on Today */}
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={t('pushEnable')}
+        disabled={busy}
+        onPress={async () => {
+          setBusy(true);
+          try {
+            const s = await enablePush();
+            if (s === 'granted') haptic.success();
+          } catch {
+            // registration failed (offline?): it is retried on next start
+          } finally {
+            setBusy(false);
+            close();
+          }
+        }}
+        style={{ minHeight: TOUCH, paddingHorizontal: space.sm, justifyContent: 'center' }}>
+        <Text style={[type.bodyStrong, { color: p.text }]}>{t('pushTurnOn')}</Text>
+      </PressableScale>
+      <PressableScale accessibilityRole="button" accessibilityLabel={t('pushLater')} onPress={close} style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={{ ios: 'xmark', android: 'close', web: 'close' }} color={p.sub} size={18} />
+      </PressableScale>
     </Animated.View>
   );
 }

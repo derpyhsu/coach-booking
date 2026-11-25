@@ -82,6 +82,13 @@ status other than booked is one orange line under the place. It appears
 once, at the top of Today. The booking sheet and the booking detail reuse
 the big time, never the stripe or the card.
 
+### The start-line angle, small
+The same -14° slant (`START_SKEW`) repeats in a few quiet places, never as a
+second stripe card: the tab indicator (18x4 parallelogram), the booking
+detail tick beside the time, the class-credit bars on a person page (5x16,
+left in `text`, used in `border`, the last one orange at 1 or 0 left), and the
+empty-state drawing (`StartMark`: the icon's three bars, middle one orange).
+
 ## Navigation
 
 - Three tabs per role, from real destinations:
@@ -112,8 +119,8 @@ the big time, never the stripe or the card.
   class with another coach is dimmed, not tappable, with a warning icon and
   "跟陳教練的課撞時間".
 - **People (學生 / 教練):** one grouped card of rows, name left, "剩 N 堂"
-  right when credits are tracked (orange at 1 or 0), chevron to the person's
-  page.
+  right when credits are tracked (orange at 1 or 0), a navy initial avatar on the left, chevron to the
+  person's page.
 - **Person page:** a 堂數 card with the big italic number (the screen's one),
   a warning notice at 1 or 0, and for the coach 加減堂數 (primary) and 重設堂數
   (secondary); then 紀錄 rows (what changed, when, the note, "剩 N" right).

@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { StatusBadge } from '@/components/booking-card';
 import { Text, View } from 'react-native';
 
-import { Body, Button, ErrorText, Field, Icon, ListRow, LoadError, Notice, Screen, Sheet, SkeletonDetail, Title, num, space, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, ErrorText, Field, Icon, ListRow, LoadError, Notice, Screen, Sheet, SkeletonDetail, START_SKEW, Title, num, space, type, useAction, usePalette } from '@/components/kit';
 import { actionPath, api, type Booking, type BookingAction } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -65,6 +65,10 @@ export default function BookingDetail() {
   };
 
   const reasonNeeded = sheet ? needsReason(b, sheet, me.role) : false;
+  // how soon, for a class later today
+  const mins = Math.round((Date.parse(b.start_at) - Date.now()) / 60000);
+  const live = b.status === 'booked' || b.status === 'pending_approval' || b.status === 'cancel_requested';
+  const soon = live && daysFromToday(b.start_at) === 0 && mins > 0 ? (mins <= 90 ? t('nextIn', { n: mins }) : t('nextInHours', { n: Math.round(mins / 60) })) : null;
 
   const actions =
     b.allowed_actions.length > 0 ? (
@@ -84,22 +88,27 @@ export default function BookingDetail() {
 
   return (
     <Screen underHeader footer={actions} onRefresh={reload}>
-      <View style={{ gap: space.sm }}>
+      <Card style={{ gap: space.sm, padding: space.lg - 4 }}>
         <StatusBadge status={b.status} title={b.provider_title} />
         <Text style={[type.label, { color: p.sub, fontWeight: '700', marginTop: space.xs }]}>
           {dayLabel(b.start_at, weekdays, locale)}
           {daysFromToday(b.start_at) === 0 ? `・${t('nextToday')}` : daysFromToday(b.start_at) === 1 ? `・${t('nextTomorrow')}` : ''}
+          {soon ? <Text style={{ color: p.accentText }}>{`・${soon}`}</Text> : null}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
-          <Text style={[num.hero, { color: p.text }]}>{hhmm(b.start_at)}</Text>
-          <Text style={[num.until, { color: p.sub }]}>{t('until', { time: hhmm(b.end_at) })}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          {/* the start line, small: marks this as the class */}
+          <View style={{ width: 5, height: 52, borderRadius: 1, backgroundColor: p.accent, transform: [{ skewX: START_SKEW }] }} />
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm + 2 }}>
+            <Text style={[num.hero, { color: p.text }]}>{hhmm(b.start_at)}</Text>
+            <Text style={[num.until, { color: p.sub }]}>{t('until', { time: hhmm(b.end_at) })}</Text>
+          </View>
         </View>
-      </View>
-      <View>
+      </Card>
+      <Card style={{ paddingVertical: 0, gap: 0 }}>
         <InfoRow icon={{ ios: 'person', android: 'person', web: 'person' }} label={me.role === 'provider' ? t('detailStudent') : t('detailCoach')} value={other} />
         {b.location ? <InfoRow icon={{ ios: 'mappin', android: 'location_on', web: 'location_on' }} label={t('detailPlace')} value={b.location} /> : null}
         <InfoRow icon={{ ios: 'clock', android: 'schedule', web: 'schedule' }} label={t('detailLength')} value={t('minutesN', { n: Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60000) })} last />
-      </View>
+      </Card>
       {b.cancel_reason ? <Notice tone="warn">{t('cancelReason', { reason: b.cancel_reason })}</Notice> : null}
 
       <Sheet visible={sheet !== null} onClose={() => setSheet(null)}>
@@ -113,6 +122,7 @@ export default function BookingDetail() {
           onChangeText={setReason}
           maxLength={200}
           multiline
+          placeholder={t('reasonPlaceholder')}
         />
         <ErrorText>{error ? errorText(error) : null}</ErrorText>
         <Button label={me.role === 'client' && b.is_late_cancel && b.status === 'booked' ? t('sendCancelRequest') : t('action_cancel')} kind="danger" busy={busy} disabled={reasonNeeded && !reason.trim()} onPress={() => doAction('cancel')} />

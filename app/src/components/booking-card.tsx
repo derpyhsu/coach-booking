@@ -142,8 +142,8 @@ export function ActionItem({ b, onDone, index = 0 }: { b: Booking; last?: boolea
       exiting={exitFade}
       layout={layout}
       style={{ backgroundColor: p.card, borderRadius: radius.lg, overflow: 'hidden', marginTop: space.sm }}>
-      <View style={{ position: 'absolute', left: 0, top: space.md, bottom: space.md, width: space.xs, borderTopRightRadius: 2, borderBottomRightRadius: 2, backgroundColor: p.accent }} />
-      <View style={{ padding: space.md, gap: space.md - 4 }}>
+      <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: space.xs + 1, backgroundColor: p.accent }} />
+      <View style={{ padding: space.md, paddingLeft: space.md + 4, gap: space.md - 4 }}>
         <PressableScale accessibilityRole="button" accessibilityLabel={headline} onPress={() => openDetail(b)} scaleTo={0.99}>
           <Text style={[type.title, { color: p.text }]}>{headline}</Text>
           {b.cancel_reason ? <Text style={[type.body, { color: p.sub, marginTop: space.xs - 2 }]}>{t('cancelReason', { reason: b.cancel_reason })}</Text> : null}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { haptic } from '@/components/motion';
-import { Body, Button, Card, ErrorText, Field, ListRow, LoadError, Notice, Screen, Section, Segmented, Sheet, SkeletonDetail, Title, num, space, type, useAction, usePalette } from '@/components/kit';
+import { Body, Button, Card, CreditBars, ErrorText, Field, ListRow, LoadError, Screen, Section, Segmented, Sheet, SkeletonDetail, Title, num, space, type, useAction, usePalette } from '@/components/kit';
 import { api, type CreditEntry, type Credits, type Pairing } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useMe } from '@/lib/session';
@@ -79,14 +79,19 @@ export default function PairingScreen() {
         {left === null ? (
           <Body sub>{isProvider ? t('creditsOffCoach') : t('creditsOffClient')}</Body>
         ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
-            <Text accessibilityLabel={t('creditsLeftShort', { n: left })} style={[num.hero, { color: left <= 1 ? p.accentText : p.text }]}>
-              {left}
-            </Text>
-            <Text style={[num.until, { color: p.sub }]}>{t('creditsUnit')}</Text>
+          <View style={{ gap: space.sm, marginBottom: space.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
+              <Text accessibilityLabel={t('creditsLeftShort', { n: left })} style={[num.hero, { color: p.text }]}>
+                {left}
+              </Text>
+              <Text style={[num.until, { color: p.sub }]}>{t('creditsUnit')}</Text>
+            </View>
+            <CreditBars left={left} total={packSize(credits.data.entries, left)} />
+            {left <= 1 ? (
+              <Text style={[type.label, { color: p.accentText, fontWeight: '700' }]}>{isProvider ? t('creditsLow', { n: left }) : t('creditsLowClient', { n: left })}</Text>
+            ) : null}
           </View>
         )}
-        {left !== null && left <= 1 ? <Notice tone="warn">{isProvider ? t('creditsLow', { n: left }) : t('creditsLowClient', { n: left })}</Notice> : null}
         {isProvider ? (
           left === null ? (
             <Button label={t('creditsStart')} kind="accent" onPress={() => open('set')} />
@@ -141,7 +146,12 @@ export default function PairingScreen() {
         />
         <Field label={t('creditsNote')} value={note} onChangeText={setNote} maxLength={200} placeholder={t('creditsNotePlaceholder')} />
         <ErrorText>{action.error ? errorText(action.error) : null}</ErrorText>
-        <Button label={t('save')} busy={action.busy} disabled={!valid} onPress={save} />
+        <Button
+          label={editing === 'adjust' && valid ? t(direction === 'add' ? 'creditsAddN' : 'creditsRemoveN', { n }) : t('save')}
+          busy={action.busy}
+          disabled={!valid}
+          onPress={save}
+        />
         <Button label={t('cancel')} kind="secondary" onPress={close} />
       </Sheet>
 
@@ -150,7 +160,7 @@ export default function PairingScreen() {
         <Title>{t('creditsStop')}</Title>
         <Body>{t('creditsStopConfirm')}</Body>
         <ErrorText>{action.error ? errorText(action.error) : null}</ErrorText>
-        <Button label={t('creditsStop')} kind="danger" busy={action.busy} onPress={save} />
+        <Button label={t('creditsStop')} busy={action.busy} onPress={save} />
         <Button label={t('cancel')} kind="secondary" onPress={close} />
       </Sheet>
 
@@ -203,4 +213,14 @@ function EntryRow({ e, last }: { e: CreditEntry; last: boolean }) {
       {e.balance !== null ? <Text style={[num.row, { color: p.sub }]}>{t('entryBalance', { n: e.balance })}</Text> : null}
     </ListRow>
   );
+}
+
+/** The size of the current pack: the highest balance since the last reset. */
+function packSize(entries: CreditEntry[], left: number) {
+  let top = left;
+  for (const e of entries) {
+    if (e.balance !== null) top = Math.max(top, e.balance);
+    if (e.kind === 'set' || e.kind === 'off') break;
+  }
+  return top;
 }

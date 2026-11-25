@@ -300,14 +300,8 @@ function WeekGrid({ providerId, reloadRef, rules }: { providerId: number; reload
             {isProvider && selected.kind !== 'closed' ? <Body sub>{t('closeSlotHint')}</Body> : null}
             {!isProvider ? <BookRules rules={rules} /> : null}
             <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <View style={{ flex: 1 }}>
-                <Button label={isProvider ? t('cancel') : t('notNow')} kind="secondary" onPress={() => setSelected(null)} />
-              </View>
-              <View style={{ flex: 2 }}>
-                <Button label={isProvider ? t('ok') : t('bookThis')} kind={isProvider ? 'primary' : 'accent'} busy={act.busy} onPress={confirm} />
-              </View>
-            </View>
+            <Button label={isProvider ? t('ok') : t('bookThis')} kind={isProvider ? 'primary' : 'accent'} busy={act.busy} onPress={confirm} />
+            <Button label={isProvider ? t('cancel') : t('notNow')} kind="secondary" onPress={() => setSelected(null)} />
           </>
         )}
       </Sheet>
@@ -539,14 +533,8 @@ function SlotList({ providerId, reloadRef, rules }: { providerId: number; reload
             ) : null}
             <BookRules rules={rules} />
             <ErrorText>{act.error ? errorText(act.error) : null}</ErrorText>
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <View style={{ flex: 1 }}>
-                <Button label={t('notNow')} kind="secondary" onPress={() => setSelected(null)} />
-              </View>
-              <View style={{ flex: 2 }}>
-                <Button label={t('bookThis')} kind="accent" busy={act.busy} onPress={confirm} />
-              </View>
-            </View>
+            <Button label={t('bookThis')} kind="accent" busy={act.busy} onPress={confirm} />
+            <Button label={t('notNow')} kind="secondary" onPress={() => setSelected(null)} />
           </>
         )}
       </Sheet>

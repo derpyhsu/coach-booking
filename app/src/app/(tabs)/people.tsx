@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 
 import { INVITE_PATH, QRCode } from '@/components/qr';
 
-import { Body, Button, Card, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, SettingRow, Sheet, SkeletonRows, Title, type, useAction, usePalette } from '@/components/kit';
+import { Avatar, Body, Button, Card, Icon, num, ErrorText, Field, Heading, LoadError, Notice, Row, Screen, ScreenHeader, ListRow, Sheet, SkeletonRows, Title, space, type, useAction, usePalette } from '@/components/kit';
 import { enterFade } from '@/components/motion';
 import Animated from 'react-native-reanimated';
 import { api, type InviteOwner, type Pairing } from '@/lib/api';
@@ -66,7 +66,7 @@ export default function PeopleScreen() {
       <Body sub>{t('orEnterCode')}</Body>
       <Field label={t('inviteCodeLabel')} value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="abcd efgh jkmn" />
       <ErrorText>{lookup.error ? errorText(lookup.error) : null}</ErrorText>
-      <Button label={t('lookUp')} busy={lookup.busy} disabled={cleanCode.length < 6} onPress={() => doLookup(cleanCode)} />
+      <Button label={t('pairAction')} busy={lookup.busy} disabled={cleanCode.length < 6} onPress={() => doLookup(cleanCode)} />
     </Card>
   );
 
@@ -93,16 +93,18 @@ export default function PeopleScreen() {
       {pairings.loading && !pairings.data ? <SkeletonRows rows={2} /> : null}
       {pairings.data?.length === 0 && <Body sub>{isProvider ? t('noStudents') : t('noCoaches')}</Body>}
       {pairings.data?.length ? (
-        <Card style={{ paddingVertical: 0, gap: 0 }}>
+        <Card style={{ paddingVertical: space.xs, gap: 0 }}>
           {pairings.data.map((x, i) => (
-            <SettingRow
-              key={x.id}
-              last={i === pairings.data!.length - 1}
-              label={x.display_name}
-              value={x.credits_left === null ? undefined : t('creditsLeftShort', { n: x.credits_left })}
-              tone={x.credits_left !== null && x.credits_left <= 1 ? 'accent' : undefined}
-              onPress={() => router.push(`/pairing/${x.id}`)}
-            />
+            <ListRow key={x.id} last={i === pairings.data!.length - 1} onPress={() => router.push(`/pairing/${x.id}`)} label={x.credits_left === null ? x.display_name : `${x.display_name} ${t('creditsLeftShort', { n: x.credits_left })}`}>
+              <Avatar name={x.display_name} />
+              <Text numberOfLines={1} style={[type.body, { color: p.text, fontWeight: '600', flex: 1 }]}>
+                {x.display_name}
+              </Text>
+              {x.credits_left !== null ? (
+                <Text style={[num.small, { color: x.credits_left <= 1 ? p.accentText : p.sub, fontWeight: x.credits_left <= 1 ? '700' : '500' }]}>{t('creditsLeftShort', { n: x.credits_left })}</Text>
+              ) : null}
+              <Icon name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} color={p.sub} size={20} />
+            </ListRow>
           ))}
         </Card>
       ) : null}

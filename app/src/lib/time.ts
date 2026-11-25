@@ -16,12 +16,12 @@ export function hhmm(iso: string): string {
   return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
-/** "11/25（三）" or "Wed 11/25" */
+/** "週三 11/25" or "Wed 11/25" */
 export function dayLabel(iso: string | Date, weekdays: string[], locale: string): string {
   const d = taipei(iso);
   const md = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
   const w = weekdays[d.getUTCDay()];
-  return locale.startsWith('zh') ? `${md}（${w}）` : `${w} ${md}`;
+  return locale.startsWith('zh') ? `週${w} ${md}` : `${w} ${md}`;
 }
 
 /** "19:00 到 20:00" / "19:00 to 20:00" (no dashes in visible text). */
@@ -29,7 +29,7 @@ export function span(from: string, to: string, locale: string): string {
   return `${from} ${locale.startsWith('zh') ? '到' : 'to'} ${to}`;
 }
 
-/** "11/25（三）19:00 到 20:00" */
+/** "週三 11/25 19:00 到 20:00" */
 export function rangeLabel(start: string, end: string, weekdays: string[], locale: string): string {
   return `${dayLabel(start, weekdays, locale)} ${span(hhmm(start), hhmm(end), locale)}`;
 }

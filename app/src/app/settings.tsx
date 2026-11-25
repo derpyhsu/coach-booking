@@ -161,7 +161,7 @@ function DeleteAccount() {
             onValueChange={setAck}
             accessibilityLabel={t('deleteAccountAck')}
             trackColor={{ true: p.danger, false: p.muted }}
-            thumbColor={p.card}
+            thumbColor={ack ? p.card : p.sub}
             // react-native-web paints the "on" thumb teal unless told otherwise
             {...({ activeThumbColor: p.card } as object)}
           />
@@ -208,7 +208,7 @@ function ProviderSection() {
               }}
               accessibilityLabel={t('requireApproval')}
               trackColor={{ true: p.primary, false: p.outline }}
-              thumbColor={p.card}
+              thumbColor={s.require_approval ? p.card : p.sub}
               {...({ activeThumbColor: p.card } as object)}
             />
           }

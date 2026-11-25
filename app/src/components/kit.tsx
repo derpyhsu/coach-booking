@@ -311,6 +311,10 @@ export function Button({
   const bg = { primary: p.primary, accent: p.accent, secondary: p.card, danger: p.danger, dangerOutline: p.card, plain: 'transparent' }[kind];
   const fg = { primary: p.onPrimary, accent: p.onAccent, secondary: p.text, danger: p.onDanger, dangerOutline: p.danger, plain: p.text }[kind];
   const off = disabled || busy;
+  // one disabled look for every kind: a quiet grey slab, never a faded colour
+  const dim = off && !busy && kind !== 'plain';
+  const bgNow = dim ? p.border : bg;
+  const fgNow = off && !busy ? p.sub : fg;
   return (
     <PressableScale
       accessibilityRole="button"
@@ -318,13 +322,13 @@ export function Button({
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       disabled={off}
       onPress={onPress}
-      style={[styles.button, { backgroundColor: bg, borderColor: kind === 'secondary' || kind === 'dangerOutline' ? p.outline : bg, opacity: off && !busy ? 0.45 : 1 }]}>
+      style={[styles.button, { backgroundColor: bgNow, borderColor: !dim && (kind === 'secondary' || kind === 'dangerOutline') ? p.outline : bgNow }]}>
       {busy ? (
         <ActivityIndicator color={fg} />
       ) : (
         <>
-          {icon ? <Icon name={icon} color={fg} size={18} /> : null}
-          <Text style={[type.bodyStrong, { color: fg }]}>{label}</Text>
+          {icon ? <Icon name={icon} color={fgNow} size={18} /> : null}
+          <Text style={[type.bodyStrong, { color: fgNow }]}>{label}</Text>
         </>
       )}
     </PressableScale>
@@ -581,7 +585,7 @@ export function StateView({
   }[kind];
   return (
     <Animated.View entering={enterFade} style={{ alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.md, gap: space.sm }}>
-      <Icon name={icon} color={kind === 'empty' ? p.accentText : p.sub} size={40} />
+      {kind === 'empty' ? <StartMark /> : <Icon name={icon} color={p.sub} size={40} />}
       <Text style={[type.title, { color: p.text, textAlign: 'center' }]}>{title}</Text>
       {message ? <Text style={[type.body, { color: p.sub, textAlign: 'center' }]}>{message}</Text> : null}
       {action && onAction ? (
@@ -713,6 +717,72 @@ export function ScreenHeader({ title, eyebrow }: { title: string; eyebrow?: stri
   );
 }
 
+/** The start line's angle: the hero stripe, the tab mark, the bars. */
+export const START_SKEW = '-14deg';
+
+/**
+ * Classes left as a row of slanted bars (the app icon's time bars): the ones
+ * left in `text`, the used ones of the current pack in grey. At 1 or 0 left the
+ * last remaining bar turns orange: the one warning. Long packs show "+N".
+ */
+export function CreditBars({ left, total }: { left: number; total: number }) {
+  const p = usePalette();
+  const remain = Math.max(left, 0);
+  const all = Math.max(total, remain);
+  const cap = 12;
+  const count = all <= cap ? all : Math.min(remain, cap);
+  const used = all <= cap ? all - remain : 0;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {Array.from({ length: count }, (_, i) => {
+        const isLeft = i < count - used;
+        const warn = remain <= 1 && i === count - used - 1;
+        return (
+          <View
+            key={i}
+            style={{ width: 5, height: 16, borderRadius: 1, transform: [{ skewX: START_SKEW }], backgroundColor: !isLeft ? p.border : warn ? p.accent : p.text }}
+          />
+        );
+      })}
+      {remain > count ? <Text style={[num.small, { color: p.sub, marginLeft: 2 }]}>+{remain - count}</Text> : null}
+    </View>
+  );
+}
+
+/** The empty-state drawing: the icon's three slanted bars, the middle one orange. */
+export function StartMark({ size = 64 }: { size?: number }) {
+  const p = usePalette();
+  const w = Math.round(size * 0.16);
+  return (
+    <View style={{ height: size, flexDirection: 'row', alignItems: 'flex-end', gap: Math.round(size * 0.1) }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {[0.62, 1, 0.78].map((f, i) => (
+        <View
+          key={i}
+          style={{
+            width: w,
+            height: size * f,
+            borderRadius: 2,
+            transform: [{ skewX: START_SKEW }],
+            backgroundColor: i === 1 ? p.accent : 'transparent',
+            borderWidth: i === 1 ? 0 : 2,
+            borderColor: p.outline,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** A person's initial on a navy circle, like the header avatar. */
+export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+  const p = usePalette();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: p.primary, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={[type.bodyStrong, { color: p.onPrimary }]}>{[...name.trim()][0]?.toUpperCase() ?? '?'}</Text>
+    </View>
+  );
+}
+
 /** A small left-aligned section label with an optional count on the right. */
 export function Section({ title, count, aside }: { title: string; count?: number; aside?: string }) {
   const p = usePalette();
@@ -803,7 +873,7 @@ export function Hero({
       style={{
         backgroundColor: p.ink,
         borderRadius: radius.lg,
-        paddingLeft: space.xxl + space.md,
+        paddingLeft: space.xxl + space.lg + 4,
         paddingRight: space.md + 4,
         paddingTop: space.md + 2,
         paddingBottom: space.md + 4,
@@ -811,8 +881,8 @@ export function Hero({
         overflow: 'hidden',
       }}>
       {/* the start line: the brand's one signature, once per screen */}
-      <Animated.View pointerEvents="none" style={[block, { position: 'absolute', left: space.lg + space.xs, top: 0, bottom: 0, width: space.sm + 2 }]}>
-        <View style={{ flex: 1, backgroundColor: p.accent, transform: [{ skewX: '-14deg' }] }} />
+      <Animated.View pointerEvents="none" style={[block, { position: 'absolute', left: space.xl + 6, top: 0, bottom: 0, width: space.sm + 2 }]}>
+        <View style={{ flex: 1, backgroundColor: p.accent, transform: [{ skewX: START_SKEW }] }} />
       </Animated.View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}>
         <Text style={[type.label, { color: p.inkSub, fontWeight: '700' }]}>{eyebrow}</Text>
