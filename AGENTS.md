@@ -6,7 +6,7 @@ the single source of truth.
 
 ## What this is
 
-教練約課 (Coach Booking): a 1-on-1 class booking app for a coach and their
+課到 Kado (store name; the repo and code still say coach-booking): a 1-on-1 class booking app for a coach and their
 students. Android first, iOS later. Traditional Chinese and English.
 
 - `server/` Go 1.26 API (chi, MySQL 8.4) + background jobs (expiry,

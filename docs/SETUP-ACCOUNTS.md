@@ -67,7 +67,7 @@ Zeabur 的免費方案沒人用時會自動睡著，重新打開要等一下，�
 1. 到 [Google Cloud Console](https://console.cloud.google.com)，建立新專案，名稱 `coach-booking`。
 2. 左邊選單「API 和服務」→「OAuth 同意畫面」（新版叫「Google Auth Platform」）：
    - 使用者類型：**外部**
-   - 應用程式名稱：**教練約課**
+   - 應用程式名稱：**課到 Kado**
    - 支援電子郵件：你的 Gmail
 3. 「憑證」（或「用戶端」）→「建立 OAuth 用戶端 ID」：
    - 類型：**網頁應用程式**
@@ -85,11 +85,11 @@ Zeabur 的免費方案沒人用時會自動睡著，重新打開要等一下，�
 做完後要給我「Channel ID」，是一串數字。「Channel secret」不要給任何人，之後你自己填到伺服器設定裡。
 
 1. 到 [LINE Developers Console](https://developers.line.biz/console/)，用你的 LINE 帳號登入。第一次會請你填開發者名稱和 email。
-2. 建立 **Provider**：名稱打 **教練約課**，或你的工作室名稱。這個名字會出現在使用者登入時的 LINE 同意畫面上。
+2. 建立 **Provider**：名稱打 **課到 Kado**，或你的工作室名稱。這個名字會出現在使用者登入時的 LINE 同意畫面上。
 3. 在 Provider 裡建立新 channel：
    - 類型：**LINE Login**
    - 地區：**Taiwan**
-   - Channel name：**教練約課**
+   - Channel name：**課到 Kado**
    - App types：勾 **Native app** 和 **Web app**
 4. 到 **Basic settings** 頁，把 **Channel ID** 貼給我。
 5. 到 **LINE Login** 頁：

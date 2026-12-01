@@ -1,6 +1,6 @@
 # coach-booking
 
-教練約課 App（Android 先，iOS 後）。
+課到 Kado：教練約課 App（Android 先，iOS 後）。
 
 - `server/` Go 後端（API + 背景工作）
 - `app/` Expo（React Native）App

@@ -1,4 +1,4 @@
-# 教練約課 Mobile Design
+# 課到 Kado Mobile Design
 
 The design source of truth for the app. Code in `app/src/components/kit.tsx`
 implements it; screens use the kit's tokens and components only (no raw

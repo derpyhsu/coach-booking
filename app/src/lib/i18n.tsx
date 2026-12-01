@@ -5,7 +5,7 @@ import type { Locale } from './api';
 import { getItem, setItem } from './storage';
 
 const zh = {
-  appName: '教練約課',
+  appName: '課到',
   ok: '確定',
   cancel: '取消',
   back: '返回',
@@ -79,7 +79,7 @@ const zh = {
   scanHint: '把對方的 QR code 放進框裡。',
   cameraNeeded: '需要相機權限才能掃描。',
   allowCamera: '允許使用相機',
-  notInvite: '這不是教練約課的邀請 QR code。',
+  notInvite: '這不是課到的邀請 QR code。',
   orEnterCode: '或輸入邀請碼',
   tomorrow: '明天',
   tabCoaches: '教練',
@@ -159,7 +159,7 @@ const zh = {
   feedbackReplied: '已回覆',
   feedbackWaiting: '等待回覆',
   feedbackThread: '回饋內容',
-  feedbackTeam: '教練約課團隊',
+  feedbackTeam: '課到團隊',
   feedbackMe: '我',
   feedbackReply: '回覆',
   feedbackReplyPlaceholder: '再補充些什麼…',
@@ -355,7 +355,7 @@ type Dict = typeof zh;
 export type MessageKey = { [K in keyof Dict]: Dict[K] extends string ? K : never }[keyof Dict];
 
 const en: Dict = {
-  appName: 'Coach Booking',
+  appName: 'Kado',
   ok: 'OK',
   cancel: 'Cancel',
   back: 'Back',
@@ -426,7 +426,7 @@ const en: Dict = {
   scanHint: "Fit the other person's QR code inside the frame.",
   cameraNeeded: 'Camera access is needed to scan.',
   allowCamera: 'Allow camera',
-  notInvite: "This isn't a Coach Booking invite QR code.",
+  notInvite: "This isn't a Kado invite QR code.",
   orEnterCode: 'Or enter an invite code',
   tomorrow: 'Tomorrow',
   tabCoaches: 'Coaches',
@@ -503,7 +503,7 @@ const en: Dict = {
   feedbackReplied: 'Replied',
   feedbackWaiting: 'Waiting for a reply',
   feedbackThread: 'Feedback',
-  feedbackTeam: 'Coach Booking team',
+  feedbackTeam: 'Kado team',
   feedbackMe: 'Me',
   feedbackReply: 'Reply',
   feedbackReplyPlaceholder: 'Add something…',
