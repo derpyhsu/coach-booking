@@ -13,7 +13,11 @@
 - `MOBILE-DESIGN.md`：設計規範
 - `docs/PHONE-TESTING.md`：在 Android 手機上測試
 
-需求與計畫文件在 Claude Docs。
+- `docs/HANDOFF.md`：交接文件，**接手先讀這份**（現況、決定、待辦）
+- `docs/SETUP-ACCOUNTS.md`：伺服器、登入、推播的設定教學
+- `docs/PLAY-DATA-SAFETY.md`：Google Play 資料安全表單
+- `docs/plan/`：需求、實作計畫、市場分析、UX 報告
+- `docs/showcase/`：作品集截圖和影片
 
 ## 本機跑後端
 

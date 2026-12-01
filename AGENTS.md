@@ -17,6 +17,8 @@ students. Android first, iOS later. Traditional Chinese and English.
 - `design/` brand directions, icon sources.
 - `MOBILE-DESIGN.md` the design system. **Read it before touching any UI.**
 - `docs/PHONE-TESTING.md` how to run the app on a real Android phone.
+- `docs/HANDOFF.md` current status, product decisions and the next tasks
+  in order. Read it first when picking up the project.
 
 ## Commands
 
